@@ -8,6 +8,7 @@ import { generateApiRequestId, safeRequestSerializer } from './observability/pag
 import { env } from './config/env.js';
 import { rateLimit } from './config/rate-limit.js';
 import { registerAuthRoutes } from './modules/auth/auth.routes.js';
+import { registerPasswordResetRoutes, type PasswordResetRouteOptions } from './modules/auth/password-reset.routes.js';
 import { registerAccountDeletionRoutes, type AccountDeletionJournalRouteOverrides } from './modules/account-deletion/account-deletion.routes.js';
 import { getCurrentUser } from './modules/auth/auth.utils.js';
 import { registerAdminRoutes } from './modules/admin/admin.routes.js';
@@ -36,7 +37,10 @@ import { dispatchPendingDeletionEvents } from './modules/account-deletion/accoun
 import { refreshNotificationCreatedEvent } from './modules/notifications/notifications.events.js';
 import { countUnreadNotifications, getNotificationForRecipient } from './modules/notifications/notifications.repository.js';
 
-export function buildApp(options: { accountDeletionJournal?: AccountDeletionJournalRouteOverrides } = {}) {
+export function buildApp(options: {
+  accountDeletionJournal?: AccountDeletionJournalRouteOverrides;
+  passwordReset?: PasswordResetRouteOptions;
+} = {}) {
   let realtimeRetryTimer: ReturnType<typeof setInterval> | undefined;
   let deletionEventsTimer: ReturnType<typeof setInterval> | undefined;
   const app = Fastify({
@@ -52,17 +56,24 @@ export function buildApp(options: { accountDeletionJournal?: AccountDeletionJour
                 'req.headers.authorization',
                 'req.headers.cookie',
                 'req.body.password',
+                'req.body.newPassword',
                 'req.body.deletionToken',
                 'req.body.statusToken',
+                'req.body.resetToken',
                 'req.body.accessToken',
                 'req.body.refreshToken',
                 'req.body.token',
+                'req.body.code',
                 'password',
+                'newPassword',
                 'deletionToken',
                 'statusToken',
+                'resetToken',
                 'accessToken',
                 'refreshToken',
                 'JWT_SECRET',
+                'PASSWORD_RESET_TOKEN_SECRET',
+                'SMTP_PASS',
                 'S3_SECRET_ACCESS_KEY',
                 'MINIO_ROOT_PASSWORD'
               ],
@@ -217,6 +228,7 @@ export function buildApp(options: { accountDeletionJournal?: AccountDeletionJour
   });
 
   registerAuthRoutes(app);
+  registerPasswordResetRoutes(app, options.passwordReset);
   registerAccountDeletionRoutes(app, options.accountDeletionJournal);
   registerAdminRoutes(app);
   registerDeletedAccountArchiveRoutes(app);

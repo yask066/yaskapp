@@ -56,6 +56,13 @@ test('registers account deletion outside the protected and public-only route gro
   expect(root?.children?.some((route) => route.path === 'account-deletion')).toBe(true);
 });
 
+test('registers forgot-password in public-only routes and reset-password outside public-only routes', () => {
+  const publicRoutes = router.routes.find((route) => route.children?.some((child) => child.path === 'login'));
+  expect(publicRoutes?.children?.some((child) => child.path === 'forgot-password')).toBe(true);
+  expect(publicRoutes?.children?.some((child) => child.path === 'reset-password')).toBe(false);
+  expect(router.routes.some((route) => route.path === '/reset-password')).toBe(true);
+});
+
 test('blocks unprotected app routes and hides the authenticated shell during unresolved deletion', () => {
   sessionStatus = 'authenticated' as typeof sessionStatus;
   accountDeletionPending = true;

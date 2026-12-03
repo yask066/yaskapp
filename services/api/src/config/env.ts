@@ -4,6 +4,19 @@ import { z } from 'zod';
 
 const developmentJwtSecret = 'development-only-secret';
 const developmentPaginationCursorSecret = 'development-only-pagination-cursor-secret-replace-before-production';
+const developmentPasswordResetTokenSecret = 'development-only-password-reset-token-secret-replace-before-production';
+const optionalNonEmptyString = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().trim().min(1).optional()
+);
+const optionalRawSecret = z.preprocess(
+  (value) => (typeof value === 'string' && value === '' ? undefined : value),
+  z.string().min(1).optional()
+);
+const publicWebUrlSchema = z.string().trim().url().refine((value) => {
+  const protocol = new URL(value).protocol;
+  return protocol === 'http:' || protocol === 'https:';
+}, 'PUBLIC_WEB_URL must use http or https.').transform((value) => value.replace(/\/+$/, ''));
 const journalDatabaseUrlSchema = z.string().url().refine((value) => {
   const protocol = new URL(value).protocol;
   return protocol === 'postgres:' || protocol === 'postgresql:';
@@ -25,6 +38,24 @@ const envSchema = z
     .min(32)
     .refine((value) => Buffer.byteLength(value, 'utf8') >= 32)
     .default(developmentPaginationCursorSecret),
+  PASSWORD_RESET_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  PASSWORD_RESET_TOKEN_SECRET: z
+    .string()
+    .min(32)
+    .refine((value) => Buffer.byteLength(value, 'utf8') >= 32)
+    .default(developmentPasswordResetTokenSecret),
+  PASSWORD_RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().min(5).max(60).default(30),
+  PUBLIC_WEB_URL: publicWebUrlSchema.default('http://localhost:5173'),
+  MAIL_TRANSPORT: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.enum(['smtp', 'log', 'noop']).optional()
+  ),
+  SMTP_HOST: optionalNonEmptyString,
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
+  SMTP_SECURE: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  SMTP_USER: optionalNonEmptyString,
+  SMTP_PASS: optionalRawSecret,
+  MAIL_FROM: z.string().trim().min(3).max(320).default('Yaskapp <noreply@yaskapp.org>'),
   LEGACY_REPLIES_CURSOR_V0_EXPIRES_AT: z.string().datetime({ offset: true }).optional(),
   S3_ENDPOINT: z.string().url(),
   S3_REGION: z.string().default('us-east-1'),
@@ -126,6 +157,59 @@ const envSchema = z
         code: z.ZodIssueCode.custom,
         path: ['PAGINATION_CURSOR_SECRET'],
         message: 'PAGINATION_CURSOR_SECRET must be independent from JWT_SECRET.'
+      });
+    }
+
+    if (
+      config.PASSWORD_RESET_TOKEN_SECRET === config.JWT_SECRET ||
+      config.PASSWORD_RESET_TOKEN_SECRET === config.PAGINATION_CURSOR_SECRET
+    ) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['PASSWORD_RESET_TOKEN_SECRET'],
+        message: 'PASSWORD_RESET_TOKEN_SECRET must be independent from JWT_SECRET and PAGINATION_CURSOR_SECRET.'
+      });
+    }
+
+    const passwordResetSecretIsPlaceholder =
+      config.PASSWORD_RESET_TOKEN_SECRET === developmentPasswordResetTokenSecret ||
+      config.PASSWORD_RESET_TOKEN_SECRET.includes('replace-with');
+
+    if (config.NODE_ENV === 'production' && config.PASSWORD_RESET_ENABLED) {
+      if (passwordResetSecretIsPlaceholder) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['PASSWORD_RESET_TOKEN_SECRET'],
+          message: 'A real PASSWORD_RESET_TOKEN_SECRET of at least 32 bytes is required when password reset is enabled in production.'
+        });
+      }
+
+      if (config.MAIL_TRANSPORT !== 'smtp') {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['MAIL_TRANSPORT'],
+          message: 'MAIL_TRANSPORT must be set to smtp when password reset is enabled in production.'
+        });
+      }
+
+      const parsedWebUrl = new URL(config.PUBLIC_WEB_URL);
+      const stagingOrigin = config.STAGING_PUBLIC_IP
+        ? `http://${config.STAGING_PUBLIC_IP.includes(':') ? `[${config.STAGING_PUBLIC_IP}]` : config.STAGING_PUBLIC_IP}`
+        : undefined;
+      if (parsedWebUrl.protocol !== 'https:' && parsedWebUrl.origin !== stagingOrigin) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['PUBLIC_WEB_URL'],
+          message: 'PUBLIC_WEB_URL must use https in production.'
+        });
+      }
+    }
+
+    if (config.MAIL_TRANSPORT === 'smtp' && !config.SMTP_HOST) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['SMTP_HOST'],
+        message: 'SMTP_HOST is required when MAIL_TRANSPORT is smtp.'
       });
     }
   });

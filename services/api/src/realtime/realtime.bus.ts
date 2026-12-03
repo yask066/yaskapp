@@ -10,7 +10,7 @@ export type { RedisClientLike } from '../config/redis.js';
 export type RealtimeBusControlEvent =
   | {
       type: 'session.revoked';
-      payload: { userId: string; reason: 'logout' | 'sanctioned' | 'blocked' };
+      payload: { userId: string; reason: 'logout' | 'sanctioned' | 'blocked' | 'password_reset' };
     }
   | {
       type: 'ip_ban.changed';

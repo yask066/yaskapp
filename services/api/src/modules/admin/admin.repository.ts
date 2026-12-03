@@ -103,6 +103,11 @@ export async function blockUser(
       [targetUserId]
     );
 
+    await client.query(
+      'DELETE FROM password_reset_tokens WHERE user_id = $1',
+      [targetUserId]
+    );
+
     await recordAdminAudit(client, {
       actorUserId: actorId,
       actorRole: actor.role as 'user' | 'moderator' | 'superadmin',

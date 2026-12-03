@@ -17,11 +17,12 @@ import {
 } from './auth.cookies.js';
 import { env } from '../../config/env.js';
 import { revokeUserSession } from './auth.repository.js';
+import { loginPasswordSchema, newPasswordSchema } from './password.js';
 import { recordAccountIp } from '../account-deletion/account-deletion.ip.js';
 import { disconnectUser } from '../../realtime/realtime.hub.js';
 import { realtimeBus } from '../../realtime/realtime.bus.js';
 
-function isSecureCookieRequest(request: FastifyRequest) {
+export function isSecureCookieRequest(request: FastifyRequest) {
   if (env.COOKIE_SECURE !== undefined) return env.COOKIE_SECURE;
   return request.protocol === 'https' || (env.NODE_ENV === 'production' && !env.STAGING_PUBLIC_IP);
 }
@@ -31,7 +32,7 @@ function setSessionCookie(request: FastifyRequest, reply: FastifyReply, accessTo
   reply.header('set-cookie', serializeSessionCookie(accessToken, isSecureCookieRequest(request)));
 }
 
-function clearSessionCookie(request: FastifyRequest, reply: FastifyReply) {
+export function clearSessionCookie(request: FastifyRequest, reply: FastifyReply) {
   reply.header('set-cookie', serializeSessionCookie(null, isSecureCookieRequest(request)));
 }
 
@@ -42,25 +43,18 @@ function responseForClient(request: FastifyRequest, result: { user: unknown; acc
   return result;
 }
 
-const maxBcryptBytes = 72;
 const usernamePattern = /^[a-z0-9_][a-z0-9_.]{2,29}$/i;
 const registerSchema = z.object({
   email: z.string().trim().email().max(320),
   username: z.string().trim().min(3).max(30).regex(usernamePattern),
-  password: z.string().min(8).max(128).refine(
-    (value) => Buffer.byteLength(value, 'utf8') <= maxBcryptBytes,
-    'Password must be 72 UTF-8 bytes or fewer.'
-  ),
+  password: newPasswordSchema,
   countryCode: z.string().trim().toUpperCase().pipe(supportedCountryCodeSchema),
   displayName: z.string().trim().min(1).max(80).optional()
 }).strict();
 
 const loginSchema = z.object({
   login: z.string().trim().min(3).max(320),
-  password: z.string().min(1).max(128).refine(
-    (value) => Buffer.byteLength(value, 'utf8') <= maxBcryptBytes,
-    'Password must be 72 UTF-8 bytes or fewer.'
-  )
+  password: loginPasswordSchema
 }).strict();
 
 function validationError(reply: FastifyReply, error: z.ZodError) {

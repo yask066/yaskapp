@@ -58,3 +58,76 @@ test('COOKIE_SECURE parses explicit boolean strings and defaults to undefined', 
   assert.equal(parseEnv({ ...baseEnv, COOKIE_SECURE: 'true' }).COOKIE_SECURE, true);
   assert.equal(parseEnv({ ...baseEnv, COOKIE_SECURE: 'false' }).COOKIE_SECURE, false);
 });
+
+test('password reset config defaults safely and enforces strict production settings when enabled', () => {
+  const defaults = parseEnv(baseEnv);
+  assert.equal(defaults.PASSWORD_RESET_ENABLED, false);
+  assert.equal(defaults.PASSWORD_RESET_TOKEN_TTL_MINUTES, 30);
+  assert.equal(defaults.PUBLIC_WEB_URL, 'http://localhost:5173');
+
+  assert.throws(
+    () => parseEnv({
+      ...baseEnv,
+      PASSWORD_RESET_TOKEN_SECRET: baseEnv.JWT_SECRET
+    }),
+    /PASSWORD_RESET_TOKEN_SECRET must be independent/
+  );
+
+  assert.throws(
+    () => parseEnv({
+      ...baseEnv,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://yaskapp.org',
+      PASSWORD_RESET_ENABLED: 'true',
+      MAIL_TRANSPORT: 'smtp',
+      SMTP_HOST: 'smtp.example.com',
+      PUBLIC_WEB_URL: 'https://yaskapp.org'
+    }),
+    /real PASSWORD_RESET_TOKEN_SECRET/
+  );
+
+  assert.throws(
+    () => parseEnv({
+      ...baseEnv,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://yaskapp.org',
+      PASSWORD_RESET_ENABLED: 'true',
+      PASSWORD_RESET_TOKEN_SECRET: 'a-separate-password-reset-secret-at-least-32-bytes',
+      MAIL_TRANSPORT: 'log',
+      PUBLIC_WEB_URL: 'https://yaskapp.org'
+    }),
+    /MAIL_TRANSPORT must be set to smtp/
+  );
+
+  assert.throws(
+    () => parseEnv({
+      ...baseEnv,
+      NODE_ENV: 'production',
+      CORS_ORIGINS: 'https://yaskapp.org',
+      PASSWORD_RESET_ENABLED: 'true',
+      PASSWORD_RESET_TOKEN_SECRET: 'a-separate-password-reset-secret-at-least-32-bytes',
+      MAIL_TRANSPORT: 'smtp',
+      SMTP_HOST: 'smtp.example.com',
+      PUBLIC_WEB_URL: 'http://yaskapp.org'
+    }),
+    /PUBLIC_WEB_URL must use https in production/
+  );
+
+  const validProd = parseEnv({
+    ...baseEnv,
+    NODE_ENV: 'production',
+    CORS_ORIGINS: 'https://yaskapp.org',
+    PASSWORD_RESET_ENABLED: 'true',
+    PASSWORD_RESET_TOKEN_SECRET: 'a-separate-password-reset-secret-at-least-32-bytes',
+    MAIL_TRANSPORT: 'smtp',
+    SMTP_HOST: 'smtp.example.com',
+    SMTP_PORT: '587',
+    SMTP_USER: 'mailer',
+    SMTP_PASS: 'secret-smtp-pass',
+    MAIL_FROM: 'Yaskapp <noreply@yaskapp.org>',
+    PUBLIC_WEB_URL: 'https://yaskapp.org/'
+  });
+  assert.equal(validProd.PASSWORD_RESET_ENABLED, true);
+  assert.equal(validProd.PUBLIC_WEB_URL, 'https://yaskapp.org');
+  assert.equal(validProd.SMTP_PORT, 587);
+});

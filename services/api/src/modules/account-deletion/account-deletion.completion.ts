@@ -101,6 +101,7 @@ const RESIDUAL_SQL = `
        OR comment_id IN (SELECT id FROM deleted_comments))
     OR EXISTS (SELECT 1 FROM notification_devices WHERE user_id = $1)
     OR EXISTS (SELECT 1 FROM notification_preferences WHERE user_id = $1)
+    OR EXISTS (SELECT 1 FROM password_reset_tokens WHERE user_id = $1)
     OR EXISTS (SELECT 1 FROM reports WHERE reporter_user_id = $1 OR
        (target_type = 'user' AND target_id = $1) OR
        (target_type = 'poll' AND target_id IN (SELECT id FROM deleted_polls)) OR

@@ -8,10 +8,11 @@ import '../../core/config/api_config.dart';
 import 'auth_session.dart';
 
 class AuthApiException implements Exception {
-  const AuthApiException(this.message, {this.statusCode});
+  const AuthApiException(this.message, {this.statusCode, this.code});
 
   final String message;
   final int? statusCode;
+  final String? code;
 
   @override
   String toString() => message;
@@ -72,6 +73,62 @@ class AuthApiClient {
     );
 
     return AuthSession.fromJson(_decodeObject(response));
+  }
+
+  Future<String> requestPasswordReset({required String email}) async {
+    final response = await _httpClient.post(
+      _uri('/auth/password-reset/request'),
+      headers: const {
+        'content-type': 'application/json',
+      },
+      body: jsonEncode({
+        'email': email.trim(),
+      }),
+    );
+    final body = _decodeObject(response);
+    final message = body['message'];
+    if (message is! String || message.isEmpty) {
+      throw const AuthApiException('Password reset response is invalid.');
+    }
+    return message;
+  }
+
+  Future<void> validatePasswordResetToken({required String token}) async {
+    final response = await _httpClient.post(
+      _uri('/auth/password-reset/validate'),
+      headers: const {
+        'content-type': 'application/json',
+      },
+      body: jsonEncode({
+        'token': token.trim(),
+      }),
+    );
+    final body = _decodeObject(response);
+    if (body['valid'] != true) {
+      throw const AuthApiException('Password reset token is invalid.');
+    }
+  }
+
+  Future<String> confirmPasswordReset({
+    required String token,
+    required String newPassword,
+  }) async {
+    final response = await _httpClient.post(
+      _uri('/auth/password-reset/confirm'),
+      headers: const {
+        'content-type': 'application/json',
+      },
+      body: jsonEncode({
+        'token': token.trim(),
+        'newPassword': newPassword,
+      }),
+    );
+    final body = _decodeObject(response);
+    final message = body['message'];
+    if (message is! String || message.isEmpty) {
+      throw const AuthApiException('Password reset confirmation is invalid.');
+    }
+    return message;
   }
 
   Future<AuthUser> me({required String accessToken}) async {
@@ -190,10 +247,14 @@ class AuthApiClient {
       final message = decoded is Map<String, dynamic>
           ? decoded['message'] as String?
           : null;
+      final code = decoded is Map<String, dynamic>
+          ? decoded['error'] as String?
+          : null;
 
       throw AuthApiException(
         message ?? 'Request failed.',
         statusCode: response.statusCode,
+        code: code,
       );
     }
 
