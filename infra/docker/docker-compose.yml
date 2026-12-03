@@ -28,7 +28,7 @@ services:
       retries: 5
 
   minio:
-    image: minio/minio:latest
+    image: ${MINIO_IMAGE:-cgr.dev/chainguard/minio:latest}
     container_name: yaskapp-minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
@@ -40,6 +40,14 @@ services:
       - "9001:9001"
     volumes:
       - minio-data:/data
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: yaskapp-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
 
 volumes:
   postgres-data:

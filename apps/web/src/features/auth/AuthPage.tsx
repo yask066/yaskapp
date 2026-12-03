@@ -24,6 +24,7 @@ export function AuthPage({ mode }: AuthPageProps) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const isRegistration = mode === 'register';
+  const passwordResetSucceeded = !isRegistration && new URLSearchParams(location.search).get('reset') === 'success';
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -87,8 +88,16 @@ export function AuthPage({ mode }: AuthPageProps) {
           <p id="display-name-description">This is the name shown on your polls.</p>
           <input id="displayName" name="displayName" autoComplete="name" aria-describedby="display-name-description" />
         </> : null}
+        {passwordResetSucceeded && !serverError ? (
+          <p className="auth-server-success" role="status">Your password has been updated. Sign in with your new password.</p>
+        ) : null}
         {serverError ? <p className="auth-server-error" role="alert">{serverError}</p> : null}
-        {!isRegistration ? <Link className="forgot-password-link" to="/account-deletion">Delete a locked account</Link> : null}
+        {!isRegistration ? (
+          <div className="auth-secondary-links">
+            <Link className="forgot-password-link" to="/forgot-password">Forgot password?</Link>
+            <Link className="forgot-password-link" to="/account-deletion">Delete a locked account</Link>
+          </div>
+        ) : null}
         <button className="auth-submit button button--primary" type="submit" disabled={pending}>{pending ? 'Submitting…' : isRegistration ? 'Create account' : 'Sign in'}</button>
           </form>
           {!isRegistration ? <>

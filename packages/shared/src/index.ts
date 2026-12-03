@@ -8,6 +8,15 @@ export type {
   AccountDeletionVerificationResponse
 } from './account-deletion.js';
 
+export type {
+  PasswordResetConfirmInput,
+  PasswordResetConfirmResponse,
+  PasswordResetRequestInput,
+  PasswordResetRequestResponse,
+  PasswordResetValidateInput,
+  PasswordResetValidateResponse
+} from './password-reset.js';
+
 export type PollVisibility = 'public' | 'followers' | 'private';
 
 export type PollAuthor = {
