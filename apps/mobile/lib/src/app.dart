@@ -64,6 +64,7 @@ class _YaskappAppState extends State<YaskappApp> with WidgetsBindingObserver {
   var _isBootstrapping = true;
   var _deletionOnly = false;
   var _remoteDeletionCleanupPending = false;
+  var _remoteCleanupIsSessionRevoked = false;
   var _receiptStorageFailed = false;
   Future<void>? _accountCleanupFuture;
   var _completionPending = false;
@@ -165,7 +166,7 @@ class _YaskappAppState extends State<YaskappApp> with WidgetsBindingObserver {
       unawaited(_registerPushToken(accessToken));
     } on AuthApiException catch (error) {
       if (error.statusCode == 401) {
-        await _handleRemoteAccountDeleted();
+        await _handleRemoteAccountDeleted(sessionRevoked: true);
       } else {
         await _authSessionStore.clear();
       }
@@ -230,7 +231,7 @@ class _YaskappAppState extends State<YaskappApp> with WidgetsBindingObserver {
       if (error.statusCode == 401 &&
           identical(_session?.accessToken, session.accessToken) &&
           _sessionGeneration == sessionGeneration) {
-        await _handleRemoteAccountDeleted();
+        await _handleRemoteAccountDeleted(sessionRevoked: true);
       }
     } catch (_) {
       // A network failure does not establish that the account was deleted.
@@ -361,7 +362,7 @@ class _YaskappAppState extends State<YaskappApp> with WidgetsBindingObserver {
     });
   }
 
-  Future<void> _handleRemoteAccountDeleted() async {
+  Future<void> _handleRemoteAccountDeleted({bool sessionRevoked = false}) async {
     _sessionGeneration++;
     _sessionValidationTimer?.cancel();
     _sessionValidationTimer = null;
@@ -370,12 +371,14 @@ class _YaskappAppState extends State<YaskappApp> with WidgetsBindingObserver {
         _session = null;
         _deletionOnly = true;
         _remoteDeletionCleanupPending = true;
+        _remoteCleanupIsSessionRevoked = sessionRevoked;
         _navigationEpoch++;
       });
     }
     await _clearAccountData();
     if (mounted && _deletionCleanupError == null) {
       _remoteDeletionCleanupPending = false;
+      _remoteCleanupIsSessionRevoked = false;
       _leaveDeletionOnlyMode();
     }
   }
@@ -487,6 +490,7 @@ class _YaskappAppState extends State<YaskappApp> with WidgetsBindingObserver {
               : _deletionOnly
                   ? _remoteDeletionCleanupPending
                       ? _RemoteDeletionLockScreen(
+                          sessionRevoked: _remoteCleanupIsSessionRevoked,
                           error: _deletionCleanupError,
                           onRetry: _retryDeletionCleanup,
                         )
@@ -552,8 +556,10 @@ class _RemoteDeletionLockScreen extends StatelessWidget {
   const _RemoteDeletionLockScreen({
     required this.error,
     required this.onRetry,
+    this.sessionRevoked = false,
   });
 
+  final bool sessionRevoked;
   final String? error;
   final VoidCallback onRetry;
 
@@ -565,8 +571,10 @@ class _RemoteDeletionLockScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'This account was closed on another device. Secure local cleanup must finish before sign in.',
+                Text(
+                  sessionRevoked
+                      ? 'Your session ended on another device. Secure local cleanup must finish before sign in.'
+                      : 'This account was closed on another device. Secure local cleanup must finish before sign in.',
                   textAlign: TextAlign.center,
                 ),
                 if (error != null) ...[

@@ -17,6 +17,7 @@ import { disconnectUser } from '../../realtime/realtime.hub.js';
 import { abortDeletionInJournal, acceptDeletionInJournal, prepareDeletionInJournal } from './account-deletion.journal.js';
 import { commitJournaledAcceptance } from './account-deletion.acceptance-protocol.js';
 import { snapshotDeletedAccount } from './account-deletion.archive.js';
+import { deletePasswordResetTokensForUser } from '../auth/password-reset.repository.js';
 
 const cleanupSteps = ['discovery', 'notifications', 'moderation', 'content', 'relationships', 'media', 'completion'];
 
@@ -73,6 +74,7 @@ export async function enqueueAdminAccountDeletion(
     "DELETE FROM account_deletion_operations WHERE user_id = $1 AND status = 'not_started'",
     [userId]
   );
+  await deletePasswordResetTokensForUser(userId, client);
   const deadlineAt = new Date(deletedAt.getTime() + 24 * 60 * 60_000);
   const inserted = await client.query<{ id: string }>(
     `INSERT INTO account_deletion_operations (
@@ -185,6 +187,7 @@ export async function acceptAccountDeletion(
          session_version = session_version + 1, updated_at = $2 WHERE id = $1`,
       [permission.userId, acceptedAt]
     );
+    await deletePasswordResetTokensForUser(permission.userId, client);
     await snapshotDeletionWork(client, permission.operationId, permission.userId);
     const journalAcceptance = {
       operationId: permission.operationId,

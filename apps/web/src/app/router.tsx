@@ -2,6 +2,8 @@ import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router
 import type { ReactNode } from 'react';
 import { AppLayout } from '../components/AppLayout';
 import { AuthPage } from '../features/auth/AuthPage';
+import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage';
+import { ResetPasswordPage } from '../features/auth/ResetPasswordPage';
 import { FeedPage } from '../features/feed/FeedPage';
 import { CreatePollPage } from '../features/polls/CreatePollPage';
 import { PollDetailPage } from '../features/comments/PollDetailPage';
@@ -79,6 +81,11 @@ export const router = createBrowserRouter([
     children: [
       { path: 'login', element: <AuthPage mode="login" /> },
       { path: 'register', element: <AuthPage mode="register" /> },
+      { path: 'forgot-password', element: <ForgotPasswordPage /> },
     ],
+  },
+  {
+    path: '/reset-password',
+    element: <AccountDeletionBoundary><ResetPasswordPage /></AccountDeletionBoundary>,
   },
 ]);

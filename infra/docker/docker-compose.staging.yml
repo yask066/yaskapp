@@ -14,6 +14,8 @@ services:
     environment:
       JWT_SECRET: ""
       PAGINATION_CURSOR_SECRET: ""
+      PASSWORD_RESET_TOKEN_SECRET: ""
+      SMTP_PASS: ""
       DATABASE_URL: ""
       MINIO_ROOT_USER: ""
       MINIO_ROOT_PASSWORD: ""
@@ -53,6 +55,8 @@ services:
     environment:
       JWT_SECRET: ""
       PAGINATION_CURSOR_SECRET: ""
+      PASSWORD_RESET_TOKEN_SECRET: ""
+      SMTP_PASS: ""
       POSTGRES_PASSWORD: ""
       DATABASE_URL: ""
     command: server /data --console-address ":9001"
@@ -71,6 +75,8 @@ services:
     environment:
       JWT_SECRET: ""
       PAGINATION_CURSOR_SECRET: ""
+      PASSWORD_RESET_TOKEN_SECRET: ""
+      SMTP_PASS: ""
       POSTGRES_PASSWORD: ""
       DATABASE_URL: ""
     logging: *default-logging
@@ -240,6 +246,8 @@ services:
     environment:
       JWT_SECRET: ""
       PAGINATION_CURSOR_SECRET: ""
+      PASSWORD_RESET_TOKEN_SECRET: ""
+      SMTP_PASS: ""
       POSTGRES_PASSWORD: ""
       DATABASE_URL: ""
       MINIO_ROOT_USER: ""

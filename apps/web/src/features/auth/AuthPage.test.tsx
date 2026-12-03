@@ -113,4 +113,15 @@ test('offers deletion-only access from login without creating a normal session',
   );
 
   expect(screen.getByRole('link', { name: 'Delete a locked account' })).toHaveAttribute('href', '/account-deletion');
+  expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/forgot-password');
+});
+
+test('shows a confirmation banner when redirected after a successful password reset', () => {
+  render(
+    <MemoryRouter initialEntries={['/login?reset=success']}>
+      <Routes><Route path="/login" element={<AuthPage mode="login" />} /></Routes>
+    </MemoryRouter>,
+  );
+
+  expect(screen.getByRole('status')).toHaveTextContent('Your password has been updated. Sign in with your new password.');
 });
