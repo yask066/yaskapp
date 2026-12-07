@@ -114,7 +114,8 @@ export class ApiClient {
 
   send<T>(path: string, init: RequestInit, decoder: ResponseDecoder<T>): Promise<T> {
     const controller = new AbortController();
-    this.requests.add(controller);
+    const isSessionBound = !path.startsWith('/auth/password-reset/');
+    if (isSessionBound) this.requests.add(controller);
     const cancel = () => controller.abort();
     init.signal?.addEventListener('abort', cancel, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;

@@ -17,7 +17,7 @@ function utf8ByteLength(value: string): number {
   return new TextEncoder().encode(value).length;
 }
 
-type ResetStage = 'checking' | 'ready' | 'invalid';
+type ResetStage = 'checking' | 'ready' | 'invalid' | 'error';
 
 export function ResetPasswordPage() {
   const location = useLocation();
@@ -26,6 +26,7 @@ export function ResetPasswordPage() {
 
   const [token] = useState<string>(() => extractToken(location.hash, location.search));
   const [stage, setStage] = useState<ResetStage>(() => (token ? 'checking' : 'invalid'));
+  const [validationAttempt, setValidationAttempt] = useState(0);
   const [invalidMessage, setInvalidMessage] = useState(
     'This password reset link is invalid or has expired.',
   );
@@ -55,17 +56,19 @@ export function ResetPasswordPage() {
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        if (error instanceof ApiError && error.code === 'request_cancelled') return;
+        const isInvalidToken =
+          error instanceof ApiError &&
+          (error.code === 'invalid_or_expired_token' || error.status === 400);
         setInvalidMessage(
           error instanceof ApiError
             ? error.message
-            : 'This password reset link is invalid or has expired.',
+            : 'Could not verify your password reset link. Please try again.',
         );
-        setStage('invalid');
+        setStage(isInvalidToken ? 'invalid' : 'error');
       });
 
     return () => controller.abort();
-  }, [token]);
+  }, [token, validationAttempt]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -118,6 +121,21 @@ export function ResetPasswordPage() {
           {stage === 'checking' ? (
             <div className="form-panel">
               <p role="status">Checking your reset link…</p>
+            </div>
+          ) : stage === 'error' ? (
+            <div className="form-panel">
+              <p className="auth-server-error" role="alert">{invalidMessage}</p>
+              <button
+                className="auth-submit button button--primary"
+                type="button"
+                onClick={() => {
+                  setStage('checking');
+                  setValidationAttempt((attempt) => attempt + 1);
+                }}
+              >
+                Try again
+              </button>
+              <Link className="forgot-password-link" to="/login">Back to log in</Link>
             </div>
           ) : stage === 'invalid' ? (
             <div className="form-panel">

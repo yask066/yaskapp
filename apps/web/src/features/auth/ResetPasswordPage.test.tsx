@@ -100,3 +100,23 @@ test('switches to invalid state when server rejects token during validation', as
 
   expect(await screen.findByRole('alert')).toHaveTextContent('This password reset link is invalid or has expired.');
 });
+
+test('offers retry instead of hanging when token validation fails transiently or is cancelled', async () => {
+  const user = userEvent.setup();
+  const token = 'c'.repeat(43);
+  validatePasswordResetToken
+    .mockRejectedValueOnce(new ApiError(0, 'request_cancelled', 'This action was interrupted before it finished. Please try again.'))
+    .mockResolvedValueOnce({ valid: true });
+
+  render(
+    <MemoryRouter initialEntries={[`/reset-password#token=${token}`]}>
+      <Routes>
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('This action was interrupted before it finished. Please try again.');
+  await user.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(await screen.findByLabelText('New password')).toBeInTheDocument();
+});
