@@ -248,4 +248,33 @@ describe('API client', () => {
       message: 'Too many attempts right now. Please wait a moment and try again.',
     });
   });
+
+  it('does not abort password-reset requests when an anonymous /auth/me 401 cancels session requests', async () => {
+    const client = new ApiClient();
+    client.setOnUnauthorized(() => {
+      client.cancelSessionRequests();
+    });
+
+    let releaseValidate!: (response: Response) => void;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = String(input);
+      if (url.endsWith('/auth/me')) {
+        return Promise.resolve(Response.json({ error: 'unauthorized', message: 'Authentication is required.' }, { status: 401 }));
+      }
+      if (url.endsWith('/auth/password-reset/validate')) {
+        return new Promise((resolve) => { releaseValidate = resolve; });
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    const validatePromise = client.send(
+      '/auth/password-reset/validate',
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: 'tok-123' }) },
+      (body) => body,
+    );
+    await expect(client.get('/auth/me', (body) => body)).rejects.toMatchObject({ status: 401 });
+
+    releaseValidate(Response.json({ valid: true }));
+    await expect(validatePromise).resolves.toEqual({ valid: true });
+  });
 });
