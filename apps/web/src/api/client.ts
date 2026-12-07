@@ -3,6 +3,7 @@ const FIELD_LABELS: Record<string, string> = {
   email: 'Email',
   username: 'Username',
   password: 'Password',
+  newPassword: 'New password',
   countryCode: 'Country code',
   displayName: 'Display name',
   bio: 'Bio',
@@ -113,7 +114,8 @@ export class ApiClient {
 
   send<T>(path: string, init: RequestInit, decoder: ResponseDecoder<T>): Promise<T> {
     const controller = new AbortController();
-    this.requests.add(controller);
+    const isSessionBound = !path.startsWith('/auth/password-reset/');
+    if (isSessionBound) this.requests.add(controller);
     const cancel = () => controller.abort();
     init.signal?.addEventListener('abort', cancel, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -157,7 +159,10 @@ export class ApiClient {
     const body = await response.json().catch(() => undefined);
     checkActive();
     this.requests.delete(controller);
-    const isCredentialAuth = path === '/auth/login' || path === '/auth/register';
+    const isCredentialAuth =
+      path === '/auth/login' ||
+      path === '/auth/register' ||
+      path.startsWith('/auth/password-reset/');
     if (response.status === 401 && !isCredentialAuth) this.onUnauthorized?.();
     if (!response.ok) {
       const payload = body !== null && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {};
