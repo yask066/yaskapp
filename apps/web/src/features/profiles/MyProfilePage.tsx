@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { SUPPORTED_COUNTRIES } from '@yaskapp/shared';
 import { deleteAvatar, updateMyProfile, uploadAvatar } from '../../api/profiles';
@@ -15,8 +15,21 @@ function changedFields(user: AuthUser, input: { displayName: string; bio: string
   return changed;
 }
 export function MyProfilePage() {
-  const { user, updateUser } = useSession(); const queryClient = useQueryClient(); const [displayName, setDisplayName] = useState(''); const [bio, setBio] = useState(''); const [countryCode, setCountryCode] = useState(''); const [error, setError] = useState<string | null>(null); const [pending, setPending] = useState(false);
-  useEffect(() => { if (user) { setDisplayName(user.profile.displayName); setBio(user.profile.bio ?? ''); setCountryCode(user.profile.countryCode ?? ''); } }, [user]);
+  const { user, updateUser } = useSession(); const queryClient = useQueryClient();
+  const [syncedUser, setSyncedUser] = useState<AuthUser | null>(user);
+  const [displayName, setDisplayName] = useState(() => user?.profile.displayName ?? '');
+  const [bio, setBio] = useState(() => user?.profile.bio ?? '');
+  const [countryCode, setCountryCode] = useState(() => user?.profile.countryCode ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  if (user !== syncedUser) {
+    setSyncedUser(user);
+    if (user) {
+      setDisplayName(user.profile.displayName);
+      setBio(user.profile.bio ?? '');
+      setCountryCode(user.profile.countryCode ?? '');
+    }
+  }
   if (!user) return <main id="main-content"><p role="status">Loading your profile…</p></main>;
   const applyUser = (updated: AuthUser) => { updateUser(updated); queryClient.setQueryData<PublicProfile>(['profile', updated.id], (existing) => existing ? { ...existing, username: updated.username, status: updated.status, profile: updated.profile } : existing); };
   const submit = async (event: FormEvent) => { event.preventDefault(); const input = changedFields(user, { displayName, bio, countryCode }); if (!Object.keys(input).length) return; setPending(true); setError(null); try { applyUser(await updateMyProfile(input)); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not save profile.'); } finally { setPending(false); } };

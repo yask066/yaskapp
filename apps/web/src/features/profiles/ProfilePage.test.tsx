@@ -155,8 +155,10 @@ test('allows saving profile fields without sending an empty countryCode when cou
 
   const countrySelect = await screen.findByLabelText('Country code');
   expect(countrySelect).toHaveValue('');
-  await user.clear(screen.getByLabelText('Display name'));
-  await user.type(screen.getByLabelText('Display name'), 'Updated');
+  const displayNameInput = screen.getByLabelText('Display name');
+  expect(displayNameInput).toHaveValue('Member');
+  await user.clear(displayNameInput);
+  await user.type(displayNameInput, 'Updated');
   await user.click(screen.getByRole('button', { name: 'Save profile' }));
 
   expect(await screen.findByText('Updated', { selector: 'span' })).toBeInTheDocument();
