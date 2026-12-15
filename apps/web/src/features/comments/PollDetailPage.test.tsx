@@ -793,7 +793,7 @@ test('keeps the refreshed reply generation when the detail page remounts from a 
   const notificationReply = { ...comments[1], id: 'reply-1', parentCommentId: 'root-1', repliesCount: 0 };
   let replyFirstPageReads = 0;
   server.use(
-    http.get('/auth/me', () => HttpResponse.json({ error: 'unauthorized' }, { status: 401 })),
+    http.get('/auth/me', () => HttpResponse.json({ user: currentUser })),
     http.get('/polls/poll-1', () => HttpResponse.json({ poll })),
     http.get('/polls/poll-1/comments', () => HttpResponse.json({ items: [root], nextCursor: null })),
     http.get('/polls/poll-1/comments/reply-1', () => HttpResponse.json({ comment: notificationReply })),
@@ -825,4 +825,62 @@ test('keeps the refreshed reply generation when the detail page remounts from a 
   expect(await screen.findByText('Fresh notification reply.')).toBeInTheDocument();
   expect(screen.queryByText('Old cached notification reply.')).not.toBeInTheDocument();
   expect(replyFirstPageReads).toBe(2);
+});
+
+test('does not fetch the authenticated comment target endpoint or abort poll load for anonymous visitors', async () => {
+  let targetHits = 0;
+  server.use(
+    http.get('/auth/me', () => HttpResponse.json({ error: 'unauthorized' }, { status: 401 })),
+    http.get('/polls/poll-1', () => HttpResponse.json({ poll })),
+    http.get('/polls/poll-1/comments', () => HttpResponse.json({ items: comments, nextCursor: null })),
+    http.get('/polls/poll-1/comments/comment-99', () => {
+      targetHits += 1;
+      return HttpResponse.json({ error: 'unauthorized' }, { status: 401 });
+    }),
+  );
+
+  renderDetail('/polls/poll-1?comment=comment-99');
+
+  expect(await screen.findByRole('heading', { name: poll.question })).toBeInTheDocument();
+  expect(await screen.findByText('First existing comment.')).toBeInTheDocument();
+  expect(targetHits).toBe(0);
+  expect(screen.queryByText('Loading the linked comment…')).not.toBeInTheDocument();
+});
+
+test('navigates back to the feed after deleting a poll and surfaces poll mutation errors', async () => {
+  const ownPoll = { ...poll, author: { ...poll.author, id: currentUser.id } };
+  let deleted = false;
+  server.use(
+    http.get('/auth/me', () => HttpResponse.json({ user: currentUser })),
+    http.get('/polls/poll-1', () => deleted
+      ? HttpResponse.json({ error: 'not_found', message: 'Poll was not found.' }, { status: 404 })
+      : HttpResponse.json({ poll: ownPoll })),
+    http.get('/polls/poll-1/comments', () => HttpResponse.json({ items: [], nextCursor: null })),
+    http.post('/polls/poll-1/votes', () => HttpResponse.json({ error: 'poll_closed', message: 'Closed.' }, { status: 422 })),
+    http.delete('/polls/poll-1', () => { deleted = true; return new HttpResponse(null, { status: 204 }); }),
+  );
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const user = userEvent.setup();
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <SessionProvider>
+        <MemoryRouter initialEntries={['/polls/poll-1']}>
+          <Routes>
+            <Route path="/" element={<h1>Feed home</h1>} />
+            <Route path="/polls/:pollId" element={<PollDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </SessionProvider>
+    </QueryClientProvider>,
+  );
+
+  await screen.findByRole('heading', { name: ownPoll.question });
+  await user.click(screen.getByRole('button', { name: 'First (3 votes)' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('This poll is closed. Voting changes are no longer available.');
+
+  await user.click(screen.getByRole('button', { name: 'More poll actions' }));
+  await user.click(screen.getByRole('menuitem', { name: 'Delete poll' }));
+  expect(await screen.findByRole('heading', { name: 'Feed home' })).toBeInTheDocument();
 });

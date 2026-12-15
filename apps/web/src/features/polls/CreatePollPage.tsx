@@ -1,17 +1,22 @@
 import { useState, type FormEvent } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { createPoll } from '../../api/polls';
-import type { Poll } from '../../api/models';
+import type { ClientCursorPage, Poll } from '../../api/models';
+import { useSession } from '../../app/session-provider';
+import { paginationQueryKey } from '../../core/pagination/pagination-state';
+import { ingestPoll } from './poll-state';
 import { mutationErrorMessage } from './usePollMutations';
 
 const minimumOptions = 2;
 const maximumOptions = 6;
+const maximumOptionLength = 160;
 
 function validate(question: string, options: string[]): string | null {
   const trimmedOptions = options.map((option) => option.trim());
   if (question.trim().length < 1 || question.trim().length > 280) return 'Question must contain 1 to 280 characters.';
   if (trimmedOptions.some((option) => !option)) return 'Every option must contain text.';
+  if (trimmedOptions.some((option) => option.length > maximumOptionLength)) return `Each option must be ${maximumOptionLength} characters or fewer.`;
   if (new Set(trimmedOptions.map((option) => option.toLocaleLowerCase())).size !== trimmedOptions.length) return 'Options must be distinct.';
   return null;
 }
@@ -19,6 +24,9 @@ function validate(question: string, options: string[]): string | null {
 export function CreatePollPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const session = useSession();
+  const sessionEpoch = session.sessionEpoch ?? 0;
+  const viewerId = session.user?.id ?? null;
   const [question, setQuestion] = useState('');
   const [options, setOptions] = useState(['', '']);
   const [allowVoteCancellation, setAllowVoteCancellation] = useState(true);
@@ -28,7 +36,22 @@ export function CreatePollPage() {
   const createMutation = useMutation({
     mutationFn: () => createPoll({ question: question.trim(), options: options.map((option) => option.trim()), allowVoteCancellation, image }),
     onSuccess: (poll: Poll) => {
-      queryClient.setQueryData<Poll[]>(['polls', 'newest'], (cached = []) => [poll, ...cached.filter((item) => item.id !== poll.id)]);
+      ingestPoll(queryClient, poll, 'mutation', viewerId);
+      const feedKey = paginationQueryKey({ surface: 'feed', sessionEpoch, userId: viewerId, sort: 'newest' });
+      queryClient.setQueryData<InfiniteData<ClientCursorPage<Poll>, string | null>>(feedKey, (cached) => {
+        if (!cached || cached.pages.length === 0) return cached;
+        const [firstPage, ...restPages] = cached.pages;
+        return {
+          ...cached,
+          pages: [
+            { ...firstPage, items: [poll, ...firstPage.items.filter((item) => item.id !== poll.id)] },
+            ...restPages.map((page) => ({ ...page, items: page.items.filter((item) => item.id !== poll.id) })),
+          ],
+        };
+      });
+      if (viewerId) {
+        void queryClient.invalidateQueries({ queryKey: ['user-polls', viewerId] });
+      }
       navigate('/');
     },
   });
@@ -50,7 +73,7 @@ export function CreatePollPage() {
           <legend>Options</legend>
           {options.map((option, index) => <div className="field-row" key={index}>
             <label htmlFor={`poll-option-${index}`}>Option {index + 1}</label>
-            <input id={`poll-option-${index}`} value={option} onChange={(event) => setOptions((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} required />
+            <input id={`poll-option-${index}`} value={option} maxLength={maximumOptionLength} onChange={(event) => setOptions((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} required />
             {options.length > minimumOptions ? <button type="button" onClick={() => setOptions((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove option {index + 1}</button> : null}
           </div>)}
           {options.length < maximumOptions ? <button className="button poll-editor__add-option" type="button" onClick={() => setOptions((current) => [...current, ''])}>Add option</button> : null}

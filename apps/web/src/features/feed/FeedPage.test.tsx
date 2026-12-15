@@ -215,6 +215,16 @@ test('does not show a suggested-users skeleton for an anonymous viewer', async (
   expect(screen.queryByText('Loading people…')).not.toBeInTheDocument();
 });
 
+test('does not render a stuck loading skeleton when a guest selects the Following tab', async () => {
+  const user = userEvent.setup();
+  const { container } = renderFeed();
+
+  expect(await screen.findByText('No polls to show yet.')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Following' }));
+  expect(await screen.findByText(/Sign in to see polls from people you follow/)).toBeInTheDocument();
+  expect(container.querySelector('.async-state--loading')).toBeNull();
+});
+
 test('keeps cached polls visible and skips the skeleton during a background refetch', async () => {
   let release!: (response: Response) => void;
   let requests = 0;
@@ -1017,8 +1027,10 @@ test('follows a suggested person and refreshes the suggestions', async () => {
       return HttpResponse.json({ following: true, followerFollowingCount: 1, followeeFollowersCount: 13 });
     }),
   );
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  queryClient.setQueryData(['profile', 'user-2'], suggested);
   const user = userEvent.setup();
-  renderFeed();
+  renderFeed(queryClient);
 
   expect(await screen.findByText('Real User')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Follow' }));
@@ -1026,4 +1038,8 @@ test('follows a suggested person and refreshes the suggestions', async () => {
   await waitFor(() => expect(followed).toEqual(['user-2']));
   await waitFor(() => expect(screen.queryByText('Real User')).not.toBeInTheDocument());
   expect(usersRequests).toBe(2);
+  expect(queryClient.getQueryData(['profile', 'user-2'])).toMatchObject({
+    viewerIsFollowing: true,
+    profile: { followersCount: 13 },
+  });
 });

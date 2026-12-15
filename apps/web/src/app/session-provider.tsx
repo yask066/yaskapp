@@ -36,6 +36,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [accountDeletionPending, setAccountDeletionPendingState] = useState(() => Boolean(initialReceiptState.receipt || initialReceiptState.expired));
   const [accountDeletionReceiptExpired, setAccountDeletionReceiptExpired] = useState(initialReceiptState.expired);
   const requestEpoch = useRef(0);
+  const statusRef = useRef<SessionStatus>(status);
+  statusRef.current = status;
+  const logoutInFlight = useRef<Promise<void> | null>(null);
 
   const clearSession = useCallback(() => {
     clearEntryMotionRegistry();
@@ -45,8 +48,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     resetPollSession(queryClient);
     queryClient.clear();
     setUser(null);
+    statusRef.current = 'anonymous';
     setStatus('anonymous');
   }, [queryClient]);
+
+  const handleUnauthorized = useCallback(() => {
+    if (statusRef.current === 'anonymous') return;
+    clearSession();
+  }, [clearSession]);
 
   const completeAccountDeletion = useCallback(async () => {
     setAccountDeletionPendingState(true);
@@ -58,6 +67,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     resetPollSession(queryClient);
     queryClient.clear();
     setUser(null);
+    statusRef.current = 'anonymous';
     setStatus('anonymous');
     clearPrivateBrowserStorage();
   }, [queryClient]);
@@ -74,6 +84,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       resetPollSession(queryClient);
       queryClient.clear();
       setUser(null);
+      statusRef.current = 'anonymous';
       setStatus('anonymous');
       clearPrivateBrowserStorage();
     }
@@ -82,9 +93,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const epoch = ++requestEpoch.current;
     const controller = new AbortController();
-    apiClient.setOnUnauthorized(clearSession);
+    apiClient.setOnUnauthorized(handleUnauthorized);
     if (accountDeletionPending) {
       setUser(null);
+      statusRef.current = 'anonymous';
       setStatus('anonymous');
       return () => {
         requestEpoch.current += 1;
@@ -96,13 +108,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void getMe(controller.signal).then((currentUser) => {
       if (requestEpoch.current !== epoch) return;
       setUser(currentUser);
+      statusRef.current = 'authenticated';
       setStatus('authenticated');
     }).catch((error: unknown) => {
       if (requestEpoch.current !== epoch) return;
       if (error instanceof ApiError && error.status === 401) {
-        clearSession();
+        handleUnauthorized();
         return;
       }
+      statusRef.current = 'anonymous';
       setStatus('anonymous');
     });
     return () => {
@@ -111,7 +125,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       apiClient.cancelSessionRequests();
       apiClient.setOnUnauthorized(null);
     };
-  }, [accountDeletionPending, clearSession]);
+  }, [accountDeletionPending, handleUnauthorized]);
 
   const establishSession = useCallback((nextUser: AuthUser) => {
     clearEntryMotionRegistry();
@@ -121,6 +135,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     resetPollSession(queryClient);
     queryClient.clear();
     setUser(nextUser);
+    statusRef.current = 'authenticated';
     setStatus('authenticated');
   }, [queryClient]);
 
@@ -128,10 +143,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const epoch = ++requestEpoch.current;
     apiClient.cancelSessionRequests();
     try {
+      if (logoutInFlight.current) {
+        await logoutInFlight.current;
+        if (requestEpoch.current !== epoch) return;
+      }
       const nextUser = await run();
       if (requestEpoch.current === epoch) establishSession(nextUser);
     } catch (error) {
-      if (requestEpoch.current === epoch) setStatus((current) => current === 'loading' ? 'anonymous' : current);
+      if (requestEpoch.current === epoch) {
+        setStatus((current) => {
+          const next = current === 'loading' ? 'anonymous' : current;
+          statusRef.current = next;
+          return next;
+        });
+      }
       throw error;
     }
   }, [establishSession]);
@@ -151,14 +176,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }), [completeAccountDeletion]);
 
+  const signOut = useCallback(() => {
+    clearSession();
+    const request = logout().catch(() => undefined).finally(() => {
+      if (logoutInFlight.current === request) logoutInFlight.current = null;
+    });
+    logoutInFlight.current = request;
+  }, [clearSession]);
+
   const value = useMemo<SessionState>(() => ({
     status, user, sessionEpoch, accountDeletionReceiptExpired,
     signIn: (input) => authenticate(() => login(input)),
     register: (input) => authenticate(() => register(input)),
-    signOut: () => { clearSession(); void logout().catch(() => undefined); },
+    signOut,
     completeAccountDeletion, accountDeletionPending, setAccountDeletionPending,
     updateUser: setUser, reconcilePolls,
-  }), [accountDeletionPending, accountDeletionReceiptExpired, authenticate, clearSession, completeAccountDeletion, reconcilePolls, sessionEpoch, setAccountDeletionPending, status, user]);
+  }), [accountDeletionPending, accountDeletionReceiptExpired, authenticate, completeAccountDeletion, reconcilePolls, sessionEpoch, setAccountDeletionPending, signOut, status, user]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

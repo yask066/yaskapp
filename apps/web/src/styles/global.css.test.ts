@@ -40,4 +40,12 @@ describe('global responsive polish', () => {
     expect(styles).toContain('--motion-max-stagger-duration: 400ms;');
     expect(styles).toContain('--motion-skeleton-crossfade-duration: 120ms;');
   });
+
+  it('reserves the desktop sidebar column only when .app-shell--with-sidebar is active', () => {
+    const theme = readFileSync('src/styles/theme.css', 'utf8');
+    expect(styles).toContain('.app-shell--with-sidebar { grid-template-columns: 248px minmax(0, 1fr); }');
+    expect(styles).toContain('.app-shell--with-sidebar .app-content { grid-column: 2; }');
+    expect(theme).toContain('.app-shell--with-sidebar {');
+    expect(theme).toContain('.app-shell--with-sidebar .app-content {');
+  });
 });

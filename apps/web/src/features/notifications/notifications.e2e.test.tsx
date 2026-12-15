@@ -61,7 +61,7 @@ test.each([
   expect(screen.getByTestId('location')).toHaveTextContent(expected);
 });
 
-test('unavailable target remains non-navigable and announces status', async () => {
+test('unavailable target remains non-navigable and lets unread items be marked read explicitly', async () => {
   const user = userEvent.setup();
   render(<MemoryRouter><NotificationCard item={{ ...base, isTargetAvailable: false }} onRead={mocks.markRead} /><LocationProbe /></MemoryRouter>);
   expect(screen.queryByRole('link')).not.toBeInTheDocument();
@@ -69,6 +69,20 @@ test('unavailable target remains non-navigable and announces status', async () =
   await user.click(screen.getByRole('article'));
   expect(mocks.markRead).not.toHaveBeenCalled();
   expect(screen.getByTestId('location')).toHaveTextContent('/');
+
+  await user.click(screen.getByRole('button', { name: 'Mark as read' }));
+  expect(mocks.markRead).toHaveBeenCalledWith('n-1');
+  expect(screen.getByTestId('location')).toHaveTextContent('/');
+});
+
+test('preferences page offers a Retry button when initial loading fails', async () => {
+  const user = userEvent.setup();
+  mocks.getPreferences.mockRejectedValueOnce(new Error('network'));
+  render(<MemoryRouter><NotificationPreferencesPage /></MemoryRouter>);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load notification settings.');
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findAllByRole('switch')).toHaveLength(5);
 });
 
 test('preferences page loads and patches only in-app switches', async () => {

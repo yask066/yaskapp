@@ -66,3 +66,14 @@ test('does not treat an expired status token as proof of deletion', async () => 
   server.use(http.get('/auth/account-deletion/status', () => HttpResponse.json({ error: 'unauthorized', message: 'The status token has expired.' }, { status: 401 })));
   await expect(getAccountDeletionStatus('expired-secret')).rejects.toBeInstanceOf(ApiError);
 });
+
+test('omits content-type header on bodyless status GET requests', async () => {
+  let contentType: string | null = 'unset';
+  server.use(http.get('/auth/account-deletion/status', ({ request }) => {
+    contentType = request.headers.get('content-type');
+    return HttpResponse.json({ operationId: 'operation-1', status: 'processing', acceptedAt: '2026-10-12T10:15:00.000Z', deadlineAt: '2026-10-13T10:15:00.000Z', completedAt: null });
+  }));
+
+  await getAccountDeletionStatus('status-secret');
+  expect(contentType).toBeNull();
+});

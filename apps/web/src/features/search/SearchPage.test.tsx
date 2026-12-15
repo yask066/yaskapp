@@ -125,3 +125,29 @@ test('restores the submitted search context and cached results after opening a p
   expect(screen.getByRole('link', { name: 'Climate action?' })).toBeInTheDocument();
   await act(async () => releaseRefresh(Response.json({ items: [{ type: 'poll', score: 1, poll }], nextCursor: null })));
 });
+
+test('loads additional search pages via cursor pagination and preserves poll scroll anchor ids', async () => {
+  const secondPoll = { ...poll, id: 'poll-2', question: 'Second climate poll?' };
+  server.use(
+    http.get('/auth/me', () => HttpResponse.json({ user: currentUser })),
+    http.get('/search', ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get('cursor');
+      if (cursor === 'page-2') {
+        return HttpResponse.json({ items: [{ type: 'poll', score: 0.8, poll: secondPoll }], nextCursor: null });
+      }
+      return HttpResponse.json({ items: [{ type: 'poll', score: 1, poll }], nextCursor: 'page-2' });
+    }),
+  );
+  const user = userEvent.setup();
+  renderPage();
+
+  await user.type(await screen.findByLabelText('Search'), 'climate');
+  await user.click(screen.getByRole('button', { name: 'Search' }));
+  const firstCard = (await screen.findByText('Climate action?')).closest('article');
+  expect(firstCard).toHaveAttribute('data-list-item-id', 'poll:poll-1');
+  expect(screen.getByRole('tab', { name: 'All' })).not.toHaveAttribute('aria-pressed');
+
+  await user.click(screen.getByRole('button', { name: 'Load more' }));
+  expect(await screen.findByText('Second climate poll?')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+});

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useNavigationType } from 'react-router-dom';
 import { listPollsPage, listSubscriptionsPage } from '../../api/polls';
 import { ApiError } from '../../api/client';
-import type { ClientCursorPage, Poll } from '../../api/models';
+import type { ClientCursorPage, Poll, PublicProfile } from '../../api/models';
 import { followUser, listPopularUsers } from '../../api/profiles';
 import { useSession } from '../../app/session-provider';
 import { AsyncState } from '../../components/AsyncState';
@@ -41,7 +41,7 @@ const trends = [
 ];
 export function FeedPage() {
   const paginationEnabled = isFeedPaginationEnabled();
-  const { status, user, sessionEpoch } = useSession();
+  const { status, user, sessionEpoch, updateUser } = useSession();
   const viewerId = user?.id ?? null;
   const sortStorageKey = `feed-sort:${sessionEpoch}:${viewerId ?? 'anonymous'}`;
   const [sort, setSort] = useState<FeedSort>(() => readFeedSort(sortStorageKey));
@@ -245,9 +245,17 @@ export function FeedPage() {
   const feedEntryContext = `feed:${sessionEpoch}:${user?.id ?? 'anonymous'}:${sort}`;
   const suggestedUsersQuery = useQuery({ queryKey: ['popular-users'], queryFn: ({ signal }) => listPopularUsers(3, signal), enabled: status === 'authenticated' });
   const suggestedUsers = suggestedUsersQuery.data?.filter((person) => person.id !== user?.id && !person.viewerIsFollowing) ?? [];
-  const followMutation = useMutation({ mutationFn: (userId: string) => followUser(userId), onSuccess: () => {
+  const followMutation = useMutation({ mutationFn: (userId: string) => followUser(userId), onSuccess: (relationship, userId) => {
     void queryClient.invalidateQueries({ queryKey: ['popular-users'] });
-    if (user) queryClient.setQueryData<number>(followingGenerationQueryKey(sessionEpoch, user.id), (generation) => (generation ?? 0) + 1);
+    queryClient.setQueryData<PublicProfile>(['profile', userId], (profile) => profile ? {
+      ...profile,
+      viewerIsFollowing: relationship.following,
+      profile: { ...profile.profile, followersCount: relationship.followeeFollowersCount },
+    } : profile);
+    if (user) {
+      updateUser({ ...user, profile: { ...user.profile, followingCount: relationship.followerFollowingCount } });
+      queryClient.setQueryData<number>(followingGenerationQueryKey(sessionEpoch, user.id), (generation) => (generation ?? 0) + 1);
+    }
   } });
   return <main id="main-content" className="feed-page">
     <section className="feed-main" aria-label="Poll feed">
@@ -255,8 +263,8 @@ export function FeedPage() {
       <section className="feed-toolbar" aria-label="Create and filter polls"><section className="poll-composer" aria-label="Create a poll"><div className="composer-avatar" aria-hidden="true">{user ? <Avatar name={user.profile.displayName || user.username} src={user.profile.avatarUrl} size={44} /> : <MaterialIcon name="person" />}</div><p>What's on your mind today?</p><Link className="create-poll-link" to="/polls/new"><MaterialIcon name="add" /> Post</Link><div className="composer-actions"><span><MaterialIcon name="image" /> Image</span><span><MaterialIcon name="poll" /> Poll</span><span><MaterialIcon name="gif" /> GIF</span></div></section><div className="segmented-tabs feed-tabs" aria-label="Feed order"><button type="button" aria-pressed={sort === 'for-you'} onClick={() => setSort('for-you')}>For you</button><button type="button" aria-pressed={sort === 'following'} onClick={() => setSort('following')}>Following</button><button type="button" aria-pressed={sort === 'trending'} onClick={() => setSort('trending')}>Trending</button></div></section>
       {sort === 'following' && status !== 'authenticated' ? <p className="feed-following-guest">Sign in to see polls from people you follow. <Link to={`/login?next=${encodeURIComponent('/')}`}>Sign in</Link></p> : null}
       {pollsQuery.isError && !pollsQuery.data ? <AsyncState state="error" error={pollsQuery.error} onRetry={() => void pollsQuery.refetch()} /> : null}{refreshState.error ? <p role="alert">{refreshState.error instanceof Error ? refreshState.error.message : 'Could not refresh polls.'}</p> : null}{pollsQuery.data && polls.length === 0 ? <AsyncState state="empty" emptyMessage="No polls to show yet." /> : null}{mutations.error ? <p aria-live="polite">{mutations.error}</p> : null}
-      <ContentEntryTransition loading={pollsQuery.isPending && !pollsQuery.data} kind="poll" rows={2}>
-      <div className="feed-list" ref={feedScroll.listRef} aria-busy={pollsQuery.isFetching || refreshState.pending}>{polls.map((poll, index) => <FeedPollItem key={poll.id} poll={poll} contextKey={feedEntryContext} indexInBatch={index} viewerId={user?.id} isVoting={mutations.isVoting(poll.id)} isLiking={mutations.isLiking(poll.id)} onVote={user ? onVote : undefined} onCancelVote={user ? mutations.cancelVote : undefined} onLike={user ? onLike : undefined} onDelete={user ? mutations.deletePoll : undefined} onOpenComments={onOpenComments} />)}</div>
+      <ContentEntryTransition loading={pollsQuery.isLoading} kind="poll" rows={2}>
+      <div className="feed-list" ref={feedScroll.listRef} aria-busy={pollsQuery.isFetching || refreshState.pending}>{polls.map((poll, index) => <FeedPollItem key={poll.id} poll={poll} contextKey={feedEntryContext} indexInBatch={index} viewerId={user?.id} isVoting={mutations.isVoting(poll.id)} pendingOptionId={mutations.pendingVoteOptionId(poll.id)} isLiking={mutations.isLiking(poll.id)} onVote={user ? onVote : undefined} onCancelVote={user ? mutations.cancelVote : undefined} onLike={user ? onLike : undefined} onDelete={user ? mutations.deletePoll : undefined} onOpenComments={onOpenComments} />)}</div>
       </ContentEntryTransition>{pollsQuery.data ? <PaginationFooter
         hasNextPage={Boolean(pollsQuery.hasNextPage)}
         isFetchingNextPage={pollsQuery.isFetchingNextPage}
@@ -270,6 +278,6 @@ export function FeedPage() {
         onRefresh={() => void refreshFeed()}
         onLoadMore={loadMore}
       /> : null}{pollsQuery.isError && pollsQuery.data && !pollsQuery.isFetchNextPageError ? <AsyncState state="error" error={pollsQuery.error} onRetry={() => void pollsQuery.refetch()} /> : null}{(pollsQuery.isFetching && pollsQuery.data && !pollsQuery.isFetchingNextPage) || refreshState.pending ? <AsyncState state="refreshing" kind="poll" /> : null}</section>
-    <aside className="feed-sidebar context-rail" aria-label="Discover content"><section className="context-panel discovery-card trends-card"><header className="discovery-heading"><h2><MaterialIcon name="fire" /> Trending today</h2><button className="trends-toggle" type="button" aria-label="Toggle trending topics" aria-expanded={trendsOpen} aria-controls="trends-list" onClick={() => setTrendsOpen((open) => !open)}><MaterialIcon name="chevron_down" /></button></header>{trendsOpen ? <ul id="trends-list">{trends.map((trend, index) => <li key={trend.topic}><a href={`/?topic=${trend.topic}`}><span>{index + 1}</span><div><strong>{trend.topic}</strong><small>{trend.polls}</small></div></a></li>)}</ul> : null}</section><section className="context-panel discovery-card suggested-users"><header className="discovery-heading"><h2>Who to follow</h2><a className="show-more" href="/search">See all</a></header>{status === 'anonymous' ? <p className="discovery-note"><Link to={`/login?next=${encodeURIComponent('/')}`}>Log in</Link> to follow people.</p> : null}<ul>{suggestedUsersQuery.isFetching && !suggestedUsersQuery.data ? <li><AsyncState state="loading" kind="user" rows={2} /></li> : null}{suggestedUsersQuery.isError ? <li><AsyncState state="error" kind="user" error={suggestedUsersQuery.error} onRetry={() => void suggestedUsersQuery.refetch()} /></li> : null}{suggestedUsers.map((person) => <li key={person.id}><Link to={`/users/${person.id}`}><Avatar name={person.profile.displayName || person.username} src={person.profile.avatarUrl} size={40} /></Link><p><Link to={`/users/${person.id}`}><strong>{person.profile.displayName || person.username}</strong></Link><small>@{person.username}</small></p><button className="follow-button" type="button" disabled={followMutation.isPending} aria-busy={followMutation.isPending && followMutation.variables === person.id || undefined} onClick={() => followMutation.mutate(person.id)}>Follow</button></li>)}</ul>{followMutation.isError ? <p className="discovery-note" role="alert">Could not follow this person. Try again.</p> : null}</section><footer className="sidebar-links"><div><a href="/">About</a><a href="/">Help</a><a href="/">Privacy</a><a href="/">Terms</a></div><p>© {new Date().getFullYear()} Yask. All rights reserved.</p></footer></aside>
+    <aside className="feed-sidebar context-rail" aria-label="Discover content"><section className="context-panel discovery-card trends-card"><header className="discovery-heading"><h2><MaterialIcon name="fire" /> Trending today</h2><button className="trends-toggle" type="button" aria-label="Toggle trending topics" aria-expanded={trendsOpen} aria-controls="trends-list" onClick={() => setTrendsOpen((open) => !open)}><MaterialIcon name="chevron_down" /></button></header>{trendsOpen ? <ul id="trends-list">{trends.map((trend, index) => <li key={trend.topic}><Link to={`/search?q=${encodeURIComponent(trend.topic)}`}><span>{index + 1}</span><div><strong>{trend.topic}</strong><small>{trend.polls}</small></div></Link></li>)}</ul> : null}</section><section className="context-panel discovery-card suggested-users"><header className="discovery-heading"><h2>Who to follow</h2><Link className="show-more" to="/search">See all</Link></header>{status === 'anonymous' ? <p className="discovery-note"><Link to={`/login?next=${encodeURIComponent('/')}`}>Log in</Link> to follow people.</p> : null}<ul>{suggestedUsersQuery.isFetching && !suggestedUsersQuery.data ? <li><AsyncState state="loading" kind="user" rows={2} /></li> : null}{suggestedUsersQuery.isError ? <li><AsyncState state="error" kind="user" error={suggestedUsersQuery.error} onRetry={() => void suggestedUsersQuery.refetch()} /></li> : null}{suggestedUsers.map((person) => <li key={person.id}><Link to={`/users/${person.id}`}><Avatar name={person.profile.displayName || person.username} src={person.profile.avatarUrl} size={40} /></Link><p><Link to={`/users/${person.id}`}><strong>{person.profile.displayName || person.username}</strong></Link><small>@{person.username}</small></p><button className="follow-button" type="button" disabled={followMutation.isPending} aria-busy={followMutation.isPending && followMutation.variables === person.id || undefined} onClick={() => followMutation.mutate(person.id)}>Follow</button></li>)}</ul>{followMutation.isError ? <p className="discovery-note" role="alert">Could not follow this person. Try again.</p> : null}</section><footer className="sidebar-links"><div><span>About</span><span>Help</span><span>Privacy</span><span>Terms</span></div><p>© {new Date().getFullYear()} Yask. All rights reserved.</p></footer></aside>
   </main>;
 }

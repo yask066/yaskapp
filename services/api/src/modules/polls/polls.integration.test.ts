@@ -1922,7 +1922,7 @@ test('public profile returns safe data and viewer relationship state', async () 
   assert.equal(anonymousProfile.profile.avatarObjectKey, 'avatars/target/opaque-key.webp');
   assert.equal(
     anonymousProfile.profile.avatarUrl,
-    `/media/avatars/${target.user.id}`
+    `/media/avatars/${target.user.id}?v=opaque-key`
   );
   assert.equal(anonymousProfile.email, undefined);
 

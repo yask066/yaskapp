@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { expect, test, vi } from 'vitest';
-import { AccountDeletionBoundary, ProtectedRoute, PublicOnlyRoute, router } from './router';
+import { AccountDeletionBoundary, NotFoundPage, ProtectedRoute, PublicOnlyRoute, router } from './router';
 
 let sessionStatus: 'loading' | 'anonymous' = 'loading';
 let accountDeletionPending = false;
@@ -75,5 +75,44 @@ test('blocks unprotected app routes and hides the authenticated shell during unr
   expect(screen.queryByText('Private poll data')).not.toBeInTheDocument();
   expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
   accountDeletionPending = false;
+  sessionStatus = 'loading';
+});
+
+test('registers a catch-all 404 route and error boundary on the root route', () => {
+  const root = router.routes.find((route) => route.path === '/');
+  expect(root?.errorElement).toBeTruthy();
+  expect(root?.children?.some((route) => route.path === '*')).toBe(true);
+});
+
+test('renders the 404 fallback page with a link back to the feed', () => {
+  render(<MemoryRouter initialEntries={['/missing']}><Routes><Route path="*" element={<NotFoundPage />} /></Routes></MemoryRouter>);
+
+  expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Back to feed' })).toHaveAttribute('href', '/');
+});
+
+test('preserves search and hash when ProtectedRoute redirects to login', () => {
+  sessionStatus = 'anonymous';
+  function LocationProbe() {
+    const location = useLocation();
+    return <output data-testid="location">{location.pathname}{location.search}</output>;
+  }
+  render(<MemoryRouter initialEntries={['/search?q=coffee&type=polls#top']}><Routes><Route element={<ProtectedRoute />}><Route path="/search" element={<p>search</p>} /></Route><Route path="/login" element={<LocationProbe />} /></Routes></MemoryRouter>);
+  expect(screen.getByTestId('location')).toHaveTextContent('/login?next=%2Fsearch%3Fq%3Dcoffee%26type%3Dpolls%23top');
+  sessionStatus = 'loading';
+});
+
+test('PublicOnlyRoute redirects authenticated visitors to the validated next destination', () => {
+  sessionStatus = 'authenticated' as typeof sessionStatus;
+  function LocationProbe() {
+    const location = useLocation();
+    return <output data-testid="location">{location.pathname}{location.search}</output>;
+  }
+  render(<MemoryRouter initialEntries={['/login?next=%2Fpolls%2Fnew%3Fdraft%3D1']}><Routes>
+    <Route element={<PublicOnlyRoute />}><Route path="/login" element={<p>login</p>} /></Route>
+    <Route path="/polls/new" element={<LocationProbe />} />
+    <Route path="/" element={<LocationProbe />} />
+  </Routes></MemoryRouter>);
+  expect(screen.getByTestId('location')).toHaveTextContent('/polls/new?draft=1');
   sessionStatus = 'loading';
 });

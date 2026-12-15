@@ -689,12 +689,16 @@ body {
 @media (min-width: 1024px) {
   .app-shell {
     display: grid;
-    grid-template-columns: 240px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
     gap: 24px;
     width: min(100%, 1240px);
     margin: 0 auto;
     padding: 0 20px 48px;
+  }
+
+  .app-shell--with-sidebar {
+    grid-template-columns: 240px minmax(0, 1fr);
   }
 
   .app-header {
@@ -720,9 +724,13 @@ body {
   }
 
   .app-content {
-    grid-column: 2;
+    grid-column: 1;
     grid-row: 2;
     padding: 0;
+  }
+
+  .app-shell--with-sidebar .app-content {
+    grid-column: 2;
   }
 }
 

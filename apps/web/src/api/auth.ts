@@ -36,7 +36,7 @@ export function getMe(signal?: AbortSignal): Promise<AuthUser> {
 }
 
 export function logout(): Promise<void> {
-  return apiClient.send('/auth/logout', { method: 'POST' }, () => undefined);
+  return apiClient.send('/auth/logout', { method: 'POST', keepalive: true }, () => undefined, { cancelWithSession: false });
 }
 
 export function requestPasswordReset(input: { email: string }): Promise<PasswordResetRequestResponse> {

@@ -69,7 +69,8 @@ function matchesScope(queryKey: readonly unknown[], scope: CommentCacheScope): b
     return (queryKey[1] === 'comments' || queryKey[1] === 'replies') &&
       queryKey[2] === scope.sessionEpoch && queryKey[3] === scope.userId && queryKey[5] === scope.pollId;
   }
-  return queryKey[0] === 'comment-target' && queryKey[1] === scope.pollId;
+  return queryKey[0] === 'comment-target' && queryKey[1] === scope.pollId &&
+    queryKey[2] === scope.sessionEpoch && queryKey[3] === scope.userId;
 }
 
 export function invalidateCommentPages(client: QueryClient, scope: CommentCacheScope): Promise<void> {

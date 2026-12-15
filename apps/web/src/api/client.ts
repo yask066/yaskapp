@@ -14,16 +14,32 @@ const FIELD_LABELS: Record<string, string> = {
 
 export type ValidationDetails = Record<string, string[]>;
 
+function extractFieldErrors(source: Record<string, unknown>, target: ValidationDetails): void {
+  for (const [key, value] of Object.entries(source)) {
+    if (Array.isArray(value)) {
+      const messages = value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+      if (messages.length > 0) target[key] = messages;
+    }
+  }
+}
+
 function parseValidationDetails(raw: unknown): ValidationDetails | undefined {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return undefined;
   }
+  const source = raw as Record<string, unknown>;
   const parsed: ValidationDetails = {};
-  for (const [key, value] of Object.entries(raw)) {
-    if (Array.isArray(value)) {
-      const messages = value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
-      if (messages.length > 0) parsed[key] = messages;
+  const hasFlattenedShape = Object.hasOwn(source, 'fieldErrors') || Object.hasOwn(source, 'formErrors');
+  if (hasFlattenedShape) {
+    if (typeof source.fieldErrors === 'object' && source.fieldErrors !== null && !Array.isArray(source.fieldErrors)) {
+      extractFieldErrors(source.fieldErrors as Record<string, unknown>, parsed);
     }
+    if (Array.isArray(source.formErrors)) {
+      const formMessages = source.formErrors.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+      if (formMessages.length > 0) parsed._form = formMessages;
+    }
+  } else {
+    extractFieldErrors(source, parsed);
   }
   return Object.keys(parsed).length > 0 ? parsed : undefined;
 }
@@ -58,7 +74,7 @@ export function formatApiErrorMessage(
     if (entries.length > 0) {
       return entries
         .slice(0, 2)
-        .map(([field, messages]) => `${formatFieldLabel(field)}: ${messages[0]}`)
+        .map(([field, messages]) => field === '_form' ? messages[0] : `${formatFieldLabel(field)}: ${messages[0]}`)
         .join(' ');
     }
   }
@@ -112,10 +128,10 @@ export class ApiClient {
     return this.send(path, { method: 'GET', signal, headers }, decoder);
   }
 
-  send<T>(path: string, init: RequestInit, decoder: ResponseDecoder<T>): Promise<T> {
+  send<T>(path: string, init: RequestInit, decoder: ResponseDecoder<T>, options?: { cancelWithSession?: boolean }): Promise<T> {
     const controller = new AbortController();
-    const isSessionBound = !path.startsWith('/auth/password-reset/');
-    if (isSessionBound) this.requests.add(controller);
+    const cancelWithSession = options?.cancelWithSession !== false && !path.startsWith('/auth/password-reset/');
+    if (cancelWithSession) this.requests.add(controller);
     const cancel = () => controller.abort();
     init.signal?.addEventListener('abort', cancel, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -136,7 +152,7 @@ export class ApiClient {
       clearTimeout(timer);
       init.signal?.removeEventListener('abort', cancel);
       controller.signal.removeEventListener('abort', onAbort);
-      this.requests.delete(controller);
+      if (cancelWithSession) this.requests.delete(controller);
     });
   }
 

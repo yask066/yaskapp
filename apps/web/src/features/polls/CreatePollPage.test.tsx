@@ -6,9 +6,10 @@ import { setupServer } from 'msw/node';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { CreatePollPage } from './CreatePollPage';
+import { paginationQueryKey } from '../../core/pagination/pagination-state';
 
 vi.mock('../../app/session-provider', () => ({
-  useSession: () => ({ status: 'authenticated', user: { id: 'user-1' } }),
+  useSession: () => ({ status: 'authenticated', user: { id: 'user-1' }, sessionEpoch: 0 }),
 }));
 
 const createdPoll = {
@@ -30,7 +31,11 @@ test('prepends the returned poll before returning to the feed after creation', a
     return HttpResponse.json({ poll: createdPoll }, { status: 201 });
   }));
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-  queryClient.setQueryData(['polls', 'newest'], []);
+  const feedKey = paginationQueryKey({ surface: 'feed', sessionEpoch: 0, userId: 'user-1', sort: 'newest' });
+  queryClient.setQueryData(feedKey, {
+    pages: [{ items: [], nextCursor: null, paginationSupported: true }],
+    pageParams: [null],
+  });
   const user = userEvent.setup();
 
   render(
@@ -50,7 +55,9 @@ test('prepends the returned poll before returning to the feed after creation', a
   await user.click(screen.getByRole('button', { name: 'Create poll' }));
 
   expect(await screen.findByRole('heading', { name: 'Feed' })).toBeInTheDocument();
-  await waitFor(() => expect(queryClient.getQueryData<typeof createdPoll[]>(['polls', 'newest'])?.[0]).toEqual(createdPoll));
+  await waitFor(() => expect(
+    queryClient.getQueryData<{ pages: Array<{ items: Array<typeof createdPoll> }> }>(feedKey)?.pages[0]?.items[0],
+  ).toEqual(createdPoll));
 });
 
 test('groups the poll editor into focused form sections', () => {

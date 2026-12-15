@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
-import { SessionProvider } from '../../app/session-provider';
+import { SessionProvider, useSession } from '../../app/session-provider';
 import { followingGenerationQueryKey, paginationQueryKey } from '../../core/pagination/pagination-state';
 import { listScrollState } from '../../core/scroll/list-scroll-state';
 import { PublicProfilePage } from './PublicProfilePage';
@@ -69,6 +69,44 @@ test('advances only the active viewer Following generation after a successful fo
   expect(await screen.findByRole('button', { name: 'Follow' })).toBeEnabled();
   expect(queryClient.getQueryData(followingGenerationQueryKey(0, viewer.id))).toBe(2);
   expect(queryClient.getQueryData(forYouKey)).toBe(forYouData);
+});
+
+test('invalidates popular-users and updates session followingCount on follow/unfollow', async () => {
+  const viewer = {
+    id: 'viewer-user', email: 'viewer@example.com', username: 'viewer', status: 'active',
+    profile: { displayName: 'Viewer', pollsCount: 0, followersCount: 0, followingCount: 2, countryCode: 'BY', bio: null, avatarObjectKey: null, avatarUrl: null },
+  };
+  server.use(
+    http.get('/auth/me', () => HttpResponse.json({ user: viewer })),
+    http.get('/users/profile-user', () => HttpResponse.json({ user: {
+      id: 'profile-user', username: 'profile', status: 'active', viewerIsFollowing: false,
+      profile: { displayName: 'Profile', pollsCount: 1, followersCount: 0, followingCount: 0, countryCode: null, bio: null, avatarObjectKey: null, avatarUrl: null },
+    } })),
+    http.get('/users/profile-user/polls', () => HttpResponse.json({ items: [poll] })),
+    http.post('/users/profile-user/follow', () => HttpResponse.json({ following: true, followerFollowingCount: 3, followeeFollowersCount: 1 })),
+  );
+  function SessionFollowingCount() {
+    const { user } = useSession();
+    return <output aria-label="Viewer following count">{user?.profile.followingCount ?? -1}</output>;
+  }
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  queryClient.setQueryData(['popular-users'], []);
+  const user = userEvent.setup();
+
+  render(
+    <QueryClientProvider client={queryClient}>
+      <SessionProvider>
+        <MemoryRouter initialEntries={['/users/profile-user']}>
+          <Routes><Route path="/users/:userId" element={<><SessionFollowingCount /><PublicProfilePage /></>} /></Routes>
+        </MemoryRouter>
+      </SessionProvider>
+    </QueryClientProvider>,
+  );
+
+  await user.click(await screen.findByRole('button', { name: 'Follow' }));
+  expect(await screen.findByRole('button', { name: 'Following' })).toBeEnabled();
+  expect(screen.getByLabelText('Viewer following count')).toHaveTextContent('3');
+  expect(queryClient.getQueryState(['popular-users'])?.isInvalidated).toBe(true);
 });
 
 test('restores the public-profile poll anchor and focus after opening a poll and returning', async () => {

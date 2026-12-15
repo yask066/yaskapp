@@ -142,16 +142,22 @@ test('keeps footer links in the discovery rail instead of the left navigation', 
   expect(screen.queryByText('© 2025 Yask')).not.toBeInTheDocument();
 });
 
-test('omits the empty primary navigation for anonymous and loading sessions', () => {
+test('omits the empty primary navigation and sidebar grid modifier for anonymous and loading sessions', () => {
+  const authView = renderLayout();
+  expect(authView.container.querySelector('.app-shell')).toHaveClass('app-shell--with-sidebar');
+  authView.unmount();
+
   sessionStatus = 'anonymous';
   sessionUser = null;
-  const { unmount } = renderLayout();
+  const anonView = renderLayout();
   expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
-  unmount();
+  expect(anonView.container.querySelector('.app-shell')).not.toHaveClass('app-shell--with-sidebar');
+  anonView.unmount();
 
   sessionStatus = 'loading';
-  renderLayout();
+  const loadingView = renderLayout();
   expect(screen.queryByRole('navigation', { name: 'Primary navigation' })).not.toBeInTheDocument();
+  expect(loadingView.container.querySelector('.app-shell')).not.toHaveClass('app-shell--with-sidebar');
 });
 
 test('submits header search to /search and hides the duplicate header search input on /search', async () => {

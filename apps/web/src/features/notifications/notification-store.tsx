@@ -11,6 +11,8 @@ export interface NotificationStoreState {
   pendingIds: string[];
   unreadCount: number;
   nextCursor: string | null;
+  unreadNextCursor?: string | null;
+  hasLoadedMore?: boolean;
   loading: boolean;
   loadingMore: boolean;
   error: string | null;
@@ -19,15 +21,15 @@ export interface NotificationStoreState {
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const initialNotificationState: NotificationStoreState = {
-  itemsById: {}, ids: [], pendingIds: [], unreadCount: 0, nextCursor: null,
+  itemsById: {}, ids: [], pendingIds: [], unreadCount: 0, nextCursor: null, unreadNextCursor: null, hasLoadedMore: false,
   loading: false, loadingMore: false, error: null, hasLoaded: false,
 };
 
 type NotificationAction =
   | { type: 'reset' }
-  | { type: 'merge'; items: NotificationItem[]; unreadCount: number; nextCursor: string | null }
+  | { type: 'merge'; items: NotificationItem[]; unreadCount: number; nextCursor: string | null; unreadOnly?: boolean; fromLoadMore?: boolean }
   | { type: 'unreadCount'; unreadCount: number }
-  | { type: 'reconcile'; items: NotificationItem[]; unreadCount: number; nextCursor: string | null }
+  | { type: 'reconcile'; items: NotificationItem[]; unreadCount: number; nextCursor: string | null; unreadOnly?: boolean }
   | { type: 'createdEvent'; item: NotificationItem; unreadCount: number; atTop: boolean }
   | { type: 'readEvent'; notificationId: string; readAt: string; unreadCount: number }
   | { type: 'readAllEvent'; readAt: string }
@@ -82,8 +84,27 @@ export function notificationReducer(state: NotificationStoreState, action: Notif
     case 'unreadCount': return { ...state, unreadCount: action.unreadCount, loading: false, loadingMore: false, error: null };
     case 'rollback': return action.snapshot;
     case 'clearPending': return { ...state, pendingIds: [] };
-    case 'merge': return { ...mergeItems(state, action.items, false), unreadCount: action.unreadCount, nextCursor: action.nextCursor, loading: false, loadingMore: false, error: null };
-    case 'reconcile': return { ...mergeItems(state, action.items, true), unreadCount: action.unreadCount, nextCursor: action.nextCursor, loading: false, loadingMore: false, error: null };
+    case 'merge': return {
+      ...mergeItems(state, action.items, false),
+      unreadCount: action.unreadCount,
+      nextCursor: action.unreadOnly ? state.nextCursor : action.nextCursor,
+      unreadNextCursor: action.unreadOnly ? action.nextCursor : state.unreadNextCursor,
+      hasLoadedMore: action.unreadOnly ? state.hasLoadedMore : Boolean(state.hasLoadedMore || action.fromLoadMore),
+      loading: false,
+      loadingMore: false,
+      error: null,
+    };
+    case 'reconcile': return {
+      ...mergeItems(state, action.items, true),
+      unreadCount: action.unreadCount,
+      nextCursor: action.unreadOnly
+        ? state.nextCursor
+        : (state.hasLoadedMore ? state.nextCursor : action.nextCursor),
+      unreadNextCursor: action.unreadOnly ? action.nextCursor : state.unreadNextCursor,
+      loading: false,
+      loadingMore: false,
+      error: null,
+    };
     case 'createdEvent': {
       const existed = Boolean(state.itemsById[action.item.id]);
       const latestLoaded = state.ids[0] ? state.itemsById[state.ids[0]] : undefined;
@@ -135,8 +156,8 @@ export function notificationReducer(state: NotificationStoreState, action: Notif
 }
 
 export interface NotificationStoreActions {
-  reconcile(): Promise<void>;
-  loadMore(): Promise<void>;
+  reconcile(options?: { unreadOnly?: boolean }): Promise<void>;
+  loadMore(options?: { unreadOnly?: boolean }): Promise<void>;
   markRead(notificationId: string): Promise<void>;
   markAllRead(): Promise<void>;
   applyRealtime(event: NotificationRealtimeEventV1, atTop?: boolean): void;
@@ -152,16 +173,21 @@ const NotificationContext = createContext<NotificationStoreContextValue | null>(
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const session = useSession();
+  const sessionStatus = session.status;
+  const sessionEpoch = session.sessionEpoch;
+  const accountDeletionPending = session.accountDeletionPending;
+  const completeAccountDeletion = session.completeAccountDeletion;
+  const signOutSession = session.signOut;
   const reconcileSessionPolls = session.reconcilePolls;
   const userId = session.user?.id;
   const [state, dispatch] = useReducer(notificationReducer, initialNotificationState);
   const [realtimeStatus, setRealtimeStatus] = useState<RealtimeConnectionStatus>('idle');
   const epoch = useRef(0);
-  const sessionIdentity = `${session.status}:${userId ?? ''}:${session.sessionEpoch}`;
+  const sessionIdentity = `${sessionStatus}:${userId ?? ''}:${sessionEpoch}`;
   const sessionIdentityRef = useRef(sessionIdentity);
   sessionIdentityRef.current = sessionIdentity;
   const stateRef = useRef(state);
-  const reconcileFlight = useRef<{ epoch: number; promise: Promise<void> } | null>(null);
+  const reconcileFlight = useRef<{ epoch: number; unreadOnly: boolean; promise: Promise<void> } | null>(null);
   stateRef.current = state;
 
   useEffect(() => {
@@ -169,7 +195,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     const currentSessionIdentity = sessionIdentity;
     const controller = new AbortController();
     dispatch({ type: 'reset' });
-    if (session.status !== 'authenticated' || session.accountDeletionPending || !userId) return () => controller.abort();
+    if (sessionStatus !== 'authenticated' || accountDeletionPending || !userId) return () => controller.abort();
     dispatch({ type: 'loading', value: true });
     void getUnreadCount(controller.signal).then(({ unreadCount }) => {
       if (epoch.current === currentEpoch && sessionIdentityRef.current === currentSessionIdentity) {
@@ -177,22 +203,25 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       }
     }).catch(() => {
       if (epoch.current === currentEpoch && sessionIdentityRef.current === currentSessionIdentity && !controller.signal.aborted) {
-        dispatch({ type: 'error', message: 'Unable to load notifications.' });
+        dispatch({ type: 'loading', value: false });
       }
     });
     return () => controller.abort();
-  }, [session, session.sessionEpoch, session.status, sessionIdentity, userId]);
+  }, [accountDeletionPending, sessionEpoch, sessionIdentity, sessionStatus, userId]);
 
-  const reconcile = useCallback(async () => {
+  const reconcile = useCallback(async (options?: { unreadOnly?: boolean }) => {
+    const unreadOnly = Boolean(options?.unreadOnly);
     const currentEpoch = epoch.current;
     const currentSessionIdentity = sessionIdentityRef.current;
-    if (reconcileFlight.current?.epoch === currentEpoch) return reconcileFlight.current.promise;
+    if (reconcileFlight.current?.epoch === currentEpoch && reconcileFlight.current.unreadOnly === unreadOnly) {
+      return reconcileFlight.current.promise;
+    }
     dispatch({ type: 'loading', value: true });
     const request = Promise.resolve().then(async () => {
       try {
-        const response = await listNotifications({ limit: 25, unreadOnly: false });
+        const response = await listNotifications({ limit: 25, unreadOnly });
         if (epoch.current === currentEpoch && sessionIdentityRef.current === currentSessionIdentity) {
-          dispatch({ type: 'reconcile', ...response });
+          dispatch({ type: 'reconcile', ...response, unreadOnly });
         }
       } catch {
         if (epoch.current === currentEpoch && sessionIdentityRef.current === currentSessionIdentity) {
@@ -202,20 +231,21 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         if (reconcileFlight.current?.promise === request) reconcileFlight.current = null;
       }
     });
-    reconcileFlight.current = { epoch: currentEpoch, promise: request };
+    reconcileFlight.current = { epoch: currentEpoch, unreadOnly, promise: request };
     return request;
   }, []);
 
-  const loadMore = useCallback(async () => {
-    const cursor = stateRef.current.nextCursor;
+  const loadMore = useCallback(async (options?: { unreadOnly?: boolean }) => {
+    const unreadOnly = Boolean(options?.unreadOnly);
+    const cursor = unreadOnly ? (stateRef.current.unreadNextCursor ?? null) : stateRef.current.nextCursor;
     if (!cursor || stateRef.current.loading) return;
     const currentEpoch = epoch.current;
     const currentSessionIdentity = sessionIdentityRef.current;
     dispatch({ type: 'loading', value: true, loadingMore: true });
     try {
-      const response = await listNotifications({ limit: 25, cursor, unreadOnly: false });
+      const response = await listNotifications({ limit: 25, cursor, unreadOnly });
       if (epoch.current === currentEpoch && sessionIdentityRef.current === currentSessionIdentity) {
-        dispatch({ type: 'merge', ...response });
+        dispatch({ type: 'merge', ...response, unreadOnly, fromLoadMore: true });
       }
     } catch {
       if (epoch.current === currentEpoch && sessionIdentityRef.current === currentSessionIdentity) {
@@ -254,6 +284,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       if (epoch.current !== currentEpoch || sessionIdentityRef.current !== currentSessionIdentity) return;
       dispatch({ type: 'rollback', snapshot });
       await reconcile();
+      dispatch({ type: 'error', message: 'Unable to mark all notifications as read. Your inbox was refreshed.' });
     }
   }, [reconcile]);
 
@@ -272,7 +303,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (session.status !== 'authenticated' || session.accountDeletionPending || !userId) {
+    if (sessionStatus !== 'authenticated' || accountDeletionPending || !userId) {
       setRealtimeStatus('idle');
       return undefined;
     }
@@ -284,11 +315,14 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       },
       onAccountDeleted: (event) => {
         if (event.userId !== userId || sessionIdentityRef.current !== currentSessionIdentity) return;
-        void session.completeAccountDeletion().then(() => {
+        void completeAccountDeletion?.().then(() => {
           replaceCurrentPageWithDeletionStatus();
         }).catch(() => {
           replaceCurrentPageWithDeletionStatus(true);
         });
+      },
+      onSessionInvalidated: () => {
+        if (sessionIdentityRef.current === currentSessionIdentity) signOutSession?.();
       },
       onConnectionReady: () => {
         if (sessionIdentityRef.current !== currentSessionIdentity) return;
@@ -301,7 +335,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     });
     client.start();
     return () => client.stop();
-  }, [applyRealtime, reconcile, reconcileSessionPolls, session, session.sessionEpoch, session.status, sessionIdentity, userId]);
+  }, [accountDeletionPending, applyRealtime, completeAccountDeletion, reconcile, reconcileSessionPolls, sessionEpoch, sessionIdentity, sessionStatus, signOutSession, userId]);
 
   const actions = useMemo<NotificationStoreActions>(() => ({ reconcile, loadMore, markRead, markAllRead, applyRealtime, clearPending }), [applyRealtime, clearPending, loadMore, markAllRead, markRead, reconcile]);
   return <NotificationContext.Provider value={{ ...state, actions, realtimeStatus }}>{children}</NotificationContext.Provider>;

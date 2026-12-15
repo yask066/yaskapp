@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useReducer } from 'react';
+import { useCallback, useReducer, useRef } from 'react';
 import { cancelVote as cancelPollVote, deletePoll as deletePollRequest, likePoll, unlikePoll, vote as votePoll } from '../../api/polls';
 import type { Poll } from '../../api/models';
 import { ApiError } from '../../api/client';
@@ -31,22 +31,31 @@ export function usePollMutations() {
   const queryClient = useQueryClient();
   const session = useOptionalSession();
   const [, rerender] = useReducer((value: number) => value + 1, 0);
+  const pendingVoteOptions = useRef(new Map<string, string>());
   const epoch = pollSessionEpoch(queryClient);
   const viewerId = session?.user?.id ?? null;
-  type OperationRequest = { pollId: string; token: string; epoch: number; run: () => Promise<Poll> };
+  type OperationRequest = { pollId: string; token: string; epoch: number; optionId?: string; run: () => Promise<Poll> };
   const operationCallbacks = (action: 'vote' | 'like') => ({
     mutationFn: (request: OperationRequest) => request.run(),
     onSuccess: (poll: Poll, request: OperationRequest) => { if (pollSessionEpoch(queryClient) === request.epoch) ingestPoll(queryClient, poll, 'mutation', viewerId ?? '__mutation_viewer__', request.epoch); },
     onError: (error: Error, request: OperationRequest) => {
       if (isAmbiguousMutationError(error)) void reconcilePoll(queryClient, request.pollId, viewerId ?? '__mutation_viewer__', request.epoch);
     },
-    onSettled: (_data: Poll | undefined, _error: Error | null, request: OperationRequest) => { finishPollOperation(queryClient, request.pollId, action, request.token); rerender(); },
+    onSettled: (_data: Poll | undefined, _error: Error | null, request: OperationRequest) => {
+      if (action === 'vote') pendingVoteOptions.current.delete(request.pollId);
+      finishPollOperation(queryClient, request.pollId, action, request.token);
+      rerender();
+    },
   });
   const voteMutation = useMutation(operationCallbacks('vote'));
   const likeMutation = useMutation(operationCallbacks('like'));
   const deleteMutation = useMutation({
-    mutationFn: ({ pollId }: { pollId: string; epoch: number }) => deletePollRequest(pollId),
-    onSuccess: (_, { pollId, epoch: requestEpoch }) => { if (pollSessionEpoch(queryClient) === requestEpoch) removeCachedPoll(queryClient, pollId); },
+    mutationFn: ({ pollId }: { pollId: string; epoch: number; onSuccess?: () => void }) => deletePollRequest(pollId),
+    onSuccess: (_, { pollId, epoch: requestEpoch, onSuccess }) => {
+      if (pollSessionEpoch(queryClient) !== requestEpoch) return;
+      onSuccess?.();
+      removeCachedPoll(queryClient, pollId);
+    },
     onError: (error, { pollId, epoch: requestEpoch }) => {
       if (isAmbiguousMutationError(error)) void reconcilePoll(queryClient, pollId, viewerId, requestEpoch);
     },
@@ -56,19 +65,21 @@ export function usePollMutations() {
   const voteMutationFn = voteMutation.mutate;
   const likeMutationFn = likeMutation.mutate;
   const deleteMutationFn = deleteMutation.mutate;
-  const runAction = useCallback((action: 'vote' | 'like', pollId: string, run: () => Promise<Poll>) => {
+  const runAction = useCallback((action: 'vote' | 'like', pollId: string, run: () => Promise<Poll>, optionId?: string) => {
     const token = beginPollOperation(queryClient, pollId, action);
     if (!token) return;
+    if (action === 'vote' && optionId) pendingVoteOptions.current.set(pollId, optionId);
     const operationEpoch = pollSessionEpoch(queryClient);
     rerender();
-    (action === 'vote' ? voteMutationFn : likeMutationFn)({ pollId, token, epoch: operationEpoch, run });
+    (action === 'vote' ? voteMutationFn : likeMutationFn)({ pollId, token, epoch: operationEpoch, optionId, run });
   }, [likeMutationFn, queryClient, voteMutationFn]);
 
-  const vote = useCallback(({ pollId, optionId }: { pollId: string; optionId: string }) => runAction('vote', pollId, () => votePoll(pollId, optionId)), [runAction]);
+  const vote = useCallback(({ pollId, optionId }: { pollId: string; optionId: string }) => runAction('vote', pollId, () => votePoll(pollId, optionId), optionId), [runAction]);
   const cancelVote = useCallback((pollId: string) => runAction('vote', pollId, () => cancelPollVote(pollId)), [runAction]);
   const toggleLike = useCallback(({ pollId, viewerHasLiked }: { pollId: string; viewerHasLiked: boolean }) => runAction('like', pollId, () => viewerHasLiked ? unlikePoll(pollId) : likePoll(pollId)), [runAction]);
-  const deletePoll = useCallback((pollId: string) => deleteMutationFn({ pollId, epoch }), [deleteMutationFn, epoch]);
+  const deletePoll = useCallback((pollId: string, options?: { onSuccess?: () => void }) => deleteMutationFn({ pollId, epoch, onSuccess: options?.onSuccess }), [deleteMutationFn, epoch]);
   const isVoting = useCallback((pollId: string) => isPollOperationPending(queryClient, pollId, 'vote'), [queryClient]);
+  const pendingVoteOptionId = useCallback((pollId: string) => isPollOperationPending(queryClient, pollId, 'vote') ? pendingVoteOptions.current.get(pollId) ?? null : null, [queryClient]);
   const isLiking = useCallback((pollId: string) => isPollOperationPending(queryClient, pollId, 'like'), [queryClient]);
 
   return {
@@ -77,6 +88,7 @@ export function usePollMutations() {
     toggleLike,
     deletePoll,
     isVoting,
+    pendingVoteOptionId,
     isLiking,
     isPending: [voteMutation, likeMutation, deleteMutation].some((mutation) => mutation.variables?.epoch === epoch && mutation.isPending),
     error: error ? mutationErrorMessage(error) : null,

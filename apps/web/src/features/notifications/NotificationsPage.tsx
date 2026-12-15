@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigationType, useSearchParams } from 'react-router-dom';
 import { NotificationCard } from './NotificationCard';
 import { useNotifications } from './notification-store';
@@ -29,6 +29,8 @@ export function NotificationsPage() {
   const filter: Filter = searchParams.get('filter') === 'unread' ? 'unread' : 'all';
   const navigationType = useNavigationType();
   const [now] = useState(() => new Date());
+  const fetchedUnreadSessionRef = useRef<string | null>(null);
+  const currentSessionKey = `${session?.sessionEpoch ?? 0}:${session?.user?.id ?? 'anonymous'}`;
 
   useEffect(() => {
     if (!notifications.hasLoaded && !notifications.loading && !notifications.error) void notifications.actions.reconcile();
@@ -37,6 +39,20 @@ export function NotificationsPage() {
   const items = useMemo(() => notifications.ids
     .map((id) => notifications.itemsById[id])
     .filter((item) => filter === 'all' || !item.readAt), [filter, notifications.ids, notifications.itemsById]);
+
+  useEffect(() => {
+    if (filter !== 'unread') return;
+    if (!notifications.hasLoaded || notifications.loading || notifications.error) return;
+    if (fetchedUnreadSessionRef.current === currentSessionKey) return;
+    if (notifications.unreadCount > items.length) {
+      fetchedUnreadSessionRef.current = currentSessionKey;
+      void notifications.actions.reconcile({ unreadOnly: true });
+    }
+  }, [currentSessionKey, filter, items.length, notifications]);
+
+  const activeCursor = filter === 'unread'
+    ? (notifications.unreadNextCursor !== undefined ? notifications.unreadNextCursor : notifications.nextCursor)
+    : notifications.nextCursor;
   const groups = useMemo(() => {
     const result = new Map<Group, typeof items>();
     for (const item of items) {
@@ -81,8 +97,8 @@ export function NotificationsPage() {
         })}
       </div>}
       </ContentEntryTransition>
-      {notifications.error && notifications.hasLoaded ? <section className="notifications-state" role="alert"><p>{notifications.error}</p><button className="button" type="button" onClick={(event) => { focusRetryLandmark(event.currentTarget); void (notifications.error === 'Unable to load more notifications.' ? notifications.actions.loadMore() : notifications.actions.reconcile()); }}>Retry</button></section> : null}
-      {notifications.nextCursor ? <button className="button notifications-load-more" type="button" disabled={notifications.loading} aria-busy={notifications.loadingMore || undefined} aria-label={notifications.loadingMore ? 'Loading more notifications' : undefined} onClick={() => void notifications.actions.loadMore()}>{notifications.loadingMore ? <><span>Loading…</span><span className="sr-only" role="status">Loading more notifications…</span></> : 'Load more'}</button> : null}
+      {notifications.error && notifications.hasLoaded ? <section className="notifications-state" role="alert"><p>{notifications.error}</p><button className="button" type="button" onClick={(event) => { focusRetryLandmark(event.currentTarget); void (notifications.error === 'Unable to load more notifications.' ? notifications.actions.loadMore(filter === 'unread' && notifications.unreadNextCursor ? { unreadOnly: true } : undefined) : notifications.actions.reconcile(filter === 'unread' ? { unreadOnly: true } : undefined)); }}>Retry</button></section> : null}
+      {activeCursor ? <button className="button notifications-load-more" type="button" disabled={notifications.loading} aria-busy={notifications.loadingMore || undefined} aria-label={notifications.loadingMore ? 'Loading more notifications' : undefined} onClick={() => void notifications.actions.loadMore(filter === 'unread' && notifications.unreadNextCursor ? { unreadOnly: true } : undefined)}>{notifications.loadingMore ? <><span>Loading…</span><span className="sr-only" role="status">Loading more notifications…</span></> : 'Load more'}</button> : null}
       {notifications.loading && notifications.hasLoaded && !notifications.loadingMore ? <AsyncState state="refreshing" kind="notification" /> : null}
     </main>
   );

@@ -112,3 +112,53 @@ test('sends avatar uploads as FormData without a manually supplied content type'
   expect((init.body as FormData).get('avatar')).toBe(avatar);
   send.mockRestore();
 });
+
+test('renders all supported countries, hides clearing once set, and allows re-uploading the same filename', async () => {
+  let uploads = 0;
+  server.use(
+    http.get('/auth/me', () => HttpResponse.json({ user: currentUser })),
+    http.post('/profiles/me/avatar', () => {
+      uploads += 1;
+      return HttpResponse.json({
+        user: { ...currentUser, profile: { ...currentUser.profile, avatarUrl: `/media/avatars/user-1?v=rev-${uploads}` } },
+      });
+    }),
+  );
+  const user = userEvent.setup();
+  renderPage('/me', <MyProfilePage />);
+
+  const countrySelect = await screen.findByLabelText('Country code');
+  const optionValues = Array.from(countrySelect.querySelectorAll('option')).map((option) => option.getAttribute('value'));
+  expect(optionValues).toEqual(['BY', 'LT', 'LV', 'PL', 'RU', 'UA', 'DE', 'GB', 'US']);
+
+  const fileInput = screen.getByLabelText('Avatar') as HTMLInputElement;
+  await user.upload(fileInput, new File(['first'], 'same-name.png', { type: 'image/png' }));
+  expect(uploads).toBe(1);
+  expect(fileInput.value).toBe('');
+
+  await user.upload(fileInput, new File(['second'], 'same-name.png', { type: 'image/png' }));
+  expect(uploads).toBe(2);
+});
+
+test('allows saving profile fields without sending an empty countryCode when country is unset', async () => {
+  const userWithoutCountry = { ...currentUser, profile: { ...currentUser.profile, countryCode: null } };
+  const payloads: unknown[] = [];
+  server.use(
+    http.get('/auth/me', () => HttpResponse.json({ user: userWithoutCountry })),
+    http.patch('/profiles/me', async ({ request }) => {
+      payloads.push(await request.json());
+      return HttpResponse.json({ user: { ...userWithoutCountry, profile: { ...userWithoutCountry.profile, displayName: 'Updated' } } });
+    }),
+  );
+  const user = userEvent.setup();
+  renderPage('/me', <MyProfilePage />);
+
+  const countrySelect = await screen.findByLabelText('Country code');
+  expect(countrySelect).toHaveValue('');
+  await user.clear(screen.getByLabelText('Display name'));
+  await user.type(screen.getByLabelText('Display name'), 'Updated');
+  await user.click(screen.getByRole('button', { name: 'Save profile' }));
+
+  expect(await screen.findByText('Updated', { selector: 'span' })).toBeInTheDocument();
+  expect(payloads).toEqual([{ displayName: 'Updated' }]);
+});

@@ -65,7 +65,7 @@ export function AppLayout() {
   }, [menuOpen]);
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${isAuthenticated ? ' app-shell--with-sidebar' : ''}`}>
       <div className="ambient-glow" aria-hidden="true">
         <span className="ambient-glow__orb ambient-glow__orb--orange" />
         <span className="ambient-glow__orb ambient-glow__orb--indigo" />

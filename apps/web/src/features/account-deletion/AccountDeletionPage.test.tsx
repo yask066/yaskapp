@@ -11,6 +11,8 @@ import { ProtectedRoute } from '../../app/router';
 
 const completeAccountDeletion = vi.fn();
 const setAccountDeletionPending = vi.fn(async () => undefined);
+const signOut = vi.fn();
+let sessionStatus: 'anonymous' | 'authenticated' = 'anonymous';
 let sessionReceiptExpired = false;
 vi.mock('../../api/account-deletion', () => ({
   deleteAccount: vi.fn(),
@@ -18,8 +20,8 @@ vi.mock('../../api/account-deletion', () => ({
   verifyAccountDeletion: vi.fn(),
 }));
 vi.mock('../../app/session-provider', () => ({
-  useOptionalSession: () => ({ status: 'anonymous', user: null, accountDeletionReceiptExpired: sessionReceiptExpired, completeAccountDeletion, setAccountDeletionPending }),
-  useSession: () => ({ status: 'anonymous' }),
+  useOptionalSession: () => ({ status: sessionStatus, user: null, accountDeletionReceiptExpired: sessionReceiptExpired, completeAccountDeletion, setAccountDeletionPending, signOut }),
+  useSession: () => ({ status: sessionStatus }),
 }));
 
 const verification = {
@@ -54,6 +56,8 @@ beforeEach(() => {
   vi.mocked(getAccountDeletionStatus).mockReset().mockResolvedValue(pendingStatus);
   completeAccountDeletion.mockReset().mockResolvedValue(undefined);
   setAccountDeletionPending.mockReset().mockResolvedValue(undefined);
+  signOut.mockReset();
+  sessionStatus = 'anonymous';
   sessionReceiptExpired = false;
 });
 afterEach(() => { localStorage.clear(); sessionStorage.clear(); });
@@ -319,4 +323,49 @@ test('browser back after acceptance cannot restore a protected profile', async (
 
   expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Private profile' })).not.toBeInTheDocument();
+});
+
+test('preserves 403 last_superadmin error and releases privacy lock without polling overwrite', async () => {
+  vi.mocked(deleteAccount).mockRejectedValueOnce(new ApiError(403, 'last_superadmin', 'The last superadmin cannot delete their account.'));
+  vi.mocked(getAccountDeletionStatus).mockResolvedValue({ ...pendingStatus, status: 'not_started' });
+  const user = userEvent.setup();
+  mountPage();
+
+  await user.type(screen.getByLabelText('Login'), 'admin@example.com');
+  await user.type(screen.getByLabelText('Password'), 'correct');
+  await user.click(screen.getByRole('button', { name: 'Verify password' }));
+  await user.click(await screen.findByLabelText('I understand that this action cannot be undone'));
+  await user.click(screen.getByRole('button', { name: 'Delete my account' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('The last superadmin cannot delete their account.');
+  await waitFor(() => expect(setAccountDeletionPending).toHaveBeenCalledWith(false));
+  expect(screen.getByRole('alert')).toHaveTextContent('The last superadmin cannot delete their account.');
+  expect(screen.getByRole('button', { name: 'Verify again' })).toBeInTheDocument();
+});
+
+test('signs out stale authenticated session when verification returns 401 Authentication is required', async () => {
+  sessionStatus = 'authenticated';
+  vi.mocked(verifyAccountDeletion).mockRejectedValueOnce(new ApiError(401, 'unauthorized', 'Authentication is required.'));
+  const user = userEvent.setup();
+  mountPage();
+
+  expect(screen.queryByLabelText('Login')).not.toBeInTheDocument();
+  await user.type(screen.getByLabelText('Password'), 'my-password');
+  await user.click(screen.getByRole('button', { name: 'Verify password' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your session expired. Enter your login and password to verify account deletion.');
+  expect(signOut).toHaveBeenCalledTimes(1);
+});
+
+test('keeps authenticated session when password verification fails with invalid credentials', async () => {
+  sessionStatus = 'authenticated';
+  vi.mocked(verifyAccountDeletion).mockRejectedValueOnce(new ApiError(401, 'unauthorized', 'Invalid login or password.'));
+  const user = userEvent.setup();
+  mountPage();
+
+  await user.type(screen.getByLabelText('Password'), 'wrong-password');
+  await user.click(screen.getByRole('button', { name: 'Verify password' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('Invalid login or password.');
+  expect(signOut).not.toHaveBeenCalled();
 });

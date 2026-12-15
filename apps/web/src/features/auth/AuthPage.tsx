@@ -1,19 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { SUPPORTED_COUNTRIES } from '@yaskapp/shared';
 import { ApiError } from '../../api/client';
 import { useSession } from '../../app/session-provider';
 import { MaterialIcon } from '../../components/MaterialIcon';
-import { Link } from 'react-router-dom';
+import { resolveSafeNext } from './next-destination';
 
 type AuthMode = 'login' | 'register';
 
 interface AuthPageProps {
   mode: AuthMode;
-}
-
-function destination(search: string) {
-  const next = new URLSearchParams(search).get('next');
-  return next?.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/';
 }
 
 export function AuthPage({ mode }: AuthPageProps) {
@@ -43,7 +39,7 @@ export function AuthPage({ mode }: AuthPageProps) {
       } else {
         await signIn({ login: String(formData.get('login') ?? ''), password: String(formData.get('password') ?? '') });
       }
-      await Promise.resolve(navigate(destination(location.search), { replace: true }));
+      await Promise.resolve(navigate(resolveSafeNext(location.search), { replace: true }));
     } catch (error) {
       setServerError(error instanceof ApiError ? error.message : 'Something went wrong. Please try again.');
     } finally {
@@ -54,8 +50,8 @@ export function AuthPage({ mode }: AuthPageProps) {
   return (
     <main id="main-content" className="auth-page">
       <section className="auth-panel">
-        <a className="auth-brand" href="/" aria-label="Yask home"><img src="/branding/yaskapp_logo.png" alt="" /></a>
-        <div className="auth-top-prompt">{isRegistration ? 'Already have an account?' : 'Don’t have an account?'} <a href={isRegistration ? '/login' : '/register'}>{isRegistration ? 'Log in' : 'Sign up'}</a></div>
+        <Link className="auth-brand" to="/" aria-label="Yask home"><img src="/branding/yaskapp_logo.png" alt="" /></Link>
+        <div className="auth-top-prompt">{isRegistration ? 'Already have an account?' : 'Don’t have an account?'} <Link to={`${isRegistration ? '/login' : '/register'}${location.search}`}>{isRegistration ? 'Log in' : 'Sign up'}</Link></div>
         <div className="auth-form-card">
           <header>
             <h2>{isRegistration ? 'Create your account' : 'Welcome back'}</h2>
@@ -82,8 +78,13 @@ export function AuthPage({ mode }: AuthPageProps) {
         </div>
         {isRegistration ? <>
           <label htmlFor="countryCode">Country code</label>
-          <p id="country-code-description">Use your two-letter country code.</p>
-          <input id="countryCode" name="countryCode" autoComplete="country" required aria-describedby="country-code-description" />
+          <p id="country-code-description">Choose one of the supported countries.</p>
+          <select id="countryCode" name="countryCode" autoComplete="country" required defaultValue="" aria-describedby="country-code-description">
+            <option value="" disabled>Select a country</option>
+            {SUPPORTED_COUNTRIES.map((country) => (
+              <option key={country.code} value={country.code}>{country.name} ({country.code})</option>
+            ))}
+          </select>
           <label htmlFor="displayName">Display name (optional)</label>
           <p id="display-name-description">This is the name shown on your polls.</p>
           <input id="displayName" name="displayName" autoComplete="name" aria-describedby="display-name-description" />
@@ -108,7 +109,7 @@ export function AuthPage({ mode }: AuthPageProps) {
               <button type="button" disabled><b className="discord-mark">◉</b>Discord</button>
             </div>
           </> : null}
-          <p className="auth-bottom-prompt">{isRegistration ? 'Already have an account?' : 'Don’t have an account?'} <a href={isRegistration ? '/login' : '/register'}>{isRegistration ? 'Log in' : 'Sign up'}</a></p>
+          <p className="auth-bottom-prompt">{isRegistration ? 'Already have an account?' : 'Don’t have an account?'} <Link to={`${isRegistration ? '/login' : '/register'}${location.search}`}>{isRegistration ? 'Log in' : 'Sign up'}</Link></p>
         </div>
         <footer className="auth-legal"><span>Terms</span><span>Privacy</span><span>Help</span><span>© 2026 Yask. All rights reserved.</span></footer>
       </section>
