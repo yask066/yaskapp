@@ -8,6 +8,7 @@ import '@fontsource/inter/800.css';
 import { App } from './app/App';
 import './styles/global.css';
 import './styles/theme.css';
+import './styles/auth-keynote.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

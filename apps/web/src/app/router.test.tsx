@@ -1,14 +1,25 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { expect, test, vi } from 'vitest';
-import { AccountDeletionBoundary, NotFoundPage, ProtectedRoute, PublicOnlyRoute, router } from './router';
+import { AccountDeletionBoundary, AppRouteRoot, NotFoundPage, ProtectedRoute, PublicOnlyRoute, router } from './router';
 
-let sessionStatus: 'loading' | 'anonymous' = 'loading';
+let sessionStatus: 'loading' | 'anonymous' | 'authenticated' = 'loading';
 let accountDeletionPending = false;
 vi.mock('./session-provider', () => ({
-  useSession: () => ({ status: sessionStatus, accountDeletionPending }),
+  useSession: () => ({
+    status: sessionStatus,
+    user: sessionStatus === 'authenticated'
+      ? { id: 'u-1', email: 'm@example.com', username: 'member', status: 'active', profile: { displayName: 'Member', pollsCount: 0, followersCount: 0, followingCount: 0, countryCode: 'RU', bio: null, avatarObjectKey: null, avatarUrl: null } }
+      : null,
+    accountDeletionPending,
+    signIn: vi.fn(),
+    register: vi.fn(),
+    signOut: vi.fn(),
+  }),
 }));
 vi.mock('../features/account-deletion/AccountDeletionPage', () => ({ AccountDeletionPage: () => <main><h1>Deletion recovery</h1></main> }));
+vi.mock('../core/scroll/ScrollRestorationCoordinator', () => ({ ScrollRestorationCoordinator: () => null }));
+vi.mock('../components/AppLayout', () => ({ AppLayout: () => <div data-testid="app-layout">App Shell</div> }));
 
 test('keeps a main landmark available while public-route session restoration is loading', () => {
   render(<MemoryRouter><PublicOnlyRoute /></MemoryRouter>);
@@ -115,4 +126,57 @@ test('PublicOnlyRoute redirects authenticated visitors to the validated next des
   </Routes></MemoryRouter>);
   expect(screen.getByTestId('location')).toHaveTextContent('/polls/new?draft=1');
   sessionStatus = 'loading';
+});
+
+test('shows the Keynote Stage start screen on / for anonymous visitors while preserving /feed for guest browsing', () => {
+  sessionStatus = 'anonymous';
+  const startView = render(
+    <MemoryRouter initialEntries={['/']}>
+      <Routes>
+        <Route path="/" element={<AppRouteRoot />}>
+          <Route index element={<p>Feed</p>} />
+          <Route path="feed" element={<p>Public feed</p>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  expect(screen.getByRole('heading', { name: /Ask the world/i })).toBeInTheDocument();
+  expect(screen.getByRole('form', { name: 'Sign in' })).toBeInTheDocument();
+  expect(screen.queryByTestId('app-layout')).not.toBeInTheDocument();
+  startView.unmount();
+
+  const guestFeedView = render(
+    <MemoryRouter initialEntries={['/feed']}>
+      <Routes>
+        <Route path="/" element={<AppRouteRoot />}>
+          <Route index element={<p>Feed</p>} />
+          <Route path="feed" element={<p>Public feed</p>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  expect(screen.getByTestId('app-layout')).toBeInTheDocument();
+  guestFeedView.unmount();
+
+  sessionStatus = 'authenticated';
+  const memberView = render(
+    <MemoryRouter initialEntries={['/']}>
+      <Routes>
+        <Route path="/" element={<AppRouteRoot />}>
+          <Route index element={<p>Feed</p>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  expect(screen.getByTestId('app-layout')).toBeInTheDocument();
+  memberView.unmount();
+  sessionStatus = 'loading';
+});
+
+test('registers the public /feed route under the root route', () => {
+  const root = router.routes.find((route) => route.path === '/');
+  expect(root?.children?.some((route) => route.path === 'feed')).toBe(true);
 });

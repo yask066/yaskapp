@@ -96,16 +96,32 @@ test('uses the mobile PNG logo in the authentication header', () => {
   expect(screen.getByRole('link', { name: 'Yask home' }).querySelector('img[src="/branding/yaskapp_logo.png"]')).toBeInTheDocument();
 });
 
-test('uses a focused auth form composition without the showcase', () => {
+test('renders the Keynote Stage 3D interactive preview alongside the auth form', async () => {
+  const user = userEvent.setup();
   const { container } = render(
     <MemoryRouter initialEntries={['/login']}>
       <Routes><Route path="/login" element={<AuthPage mode="login" />} /></Routes>
     </MemoryRouter>,
   );
 
-  expect(container.querySelector('main.auth-page')).toBeInTheDocument();
-  expect(container.querySelector('.auth-showcase')).not.toBeInTheDocument();
+  expect(container.querySelector('main.auth-page.auth-page--keynote')).toBeInTheDocument();
+  expect(container.querySelector('.keynote-stage')).toBeInTheDocument();
   expect(screen.getByRole('form')).toHaveClass('form-panel');
+  expect(screen.getByRole('heading', { name: /Ask the world/i })).toBeInTheDocument();
+
+  // Interactive demo voting inside the Keynote phone preview
+  const firstOption = screen.getByRole('button', { name: /Night Glow/i });
+  expect(firstOption).toHaveAttribute('aria-pressed', 'false');
+  await user.click(firstOption);
+  expect(firstOption).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('✓ Vote recorded')).toBeInTheDocument();
+
+  // Cycling to the next demo poll inside the phone preview
+  await user.click(screen.getByRole('button', { name: /Next live poll \(1\/3\)/i }));
+  expect(screen.getByText(/Best way to recharge on a three-day weekend/i)).toBeInTheDocument();
+
+  // Guest browsing link points to /feed
+  expect(screen.getByRole('link', { name: /Browse public polls as a guest/i })).toHaveAttribute('href', '/feed');
 });
 
 test('offers deletion-only access from login without creating a normal session', () => {

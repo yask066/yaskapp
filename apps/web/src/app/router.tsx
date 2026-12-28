@@ -27,7 +27,47 @@ export function AccountDeletionBoundary({ children }: { children: ReactNode }) {
   return children;
 }
 
+function StartLoadingScreen() {
+  return (
+    <main id="main-content" className="start-loading-page">
+      <div className="ambient-glow" aria-hidden="true">
+        <span className="ambient-glow__orb ambient-glow__orb--orange" />
+        <span className="ambient-glow__orb ambient-glow__orb--indigo" />
+        <span className="ambient-glow__orb ambient-glow__orb--deep" />
+      </div>
+      <div className="start-loading-card">
+        <Link className="app-brand" aria-label="Yaskapp" to="/">
+          <img src="/branding/yaskapp_logo.png" alt="" />
+        </Link>
+        <p role="status">Loading your session…</p>
+      </div>
+    </main>
+  );
+}
+
 export function AppRouteRoot() {
+  const { status } = useSession();
+  const location = useLocation();
+  const isStartRoute = location.pathname === '/';
+
+  if (isStartRoute && status === 'loading') {
+    return (
+      <AccountDeletionBoundary>
+        <ScrollRestorationCoordinator />
+        <StartLoadingScreen />
+      </AccountDeletionBoundary>
+    );
+  }
+
+  if (isStartRoute && status === 'anonymous') {
+    return (
+      <AccountDeletionBoundary>
+        <ScrollRestorationCoordinator />
+        <AuthPage mode="login" />
+      </AccountDeletionBoundary>
+    );
+  }
+
   return <AccountDeletionBoundary><><ScrollRestorationCoordinator /><AppLayout /></></AccountDeletionBoundary>;
 }
 
@@ -90,6 +130,7 @@ export const router = createBrowserRouter([
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <FeedPage /> },
+      { path: 'feed', element: <FeedPage /> },
       { path: 'account-deletion', element: <AccountDeletionPage /> },
       { path: 'polls/:pollId', element: <PollDetailPage /> },
       { path: 'users/:userId', element: <PublicProfilePage /> },
