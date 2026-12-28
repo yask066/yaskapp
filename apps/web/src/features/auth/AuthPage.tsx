@@ -5,7 +5,7 @@ import { ApiError } from '../../api/client';
 import { useSession } from '../../app/session-provider';
 import { MaterialIcon } from '../../components/MaterialIcon';
 import { ThemeToggle } from '../../components/ThemeToggle';
-import { KeynoteStage } from './KeynoteStage';
+import { hasKeynoteIntroPlayed, KeynoteStage } from './KeynoteStage';
 import { resolveSafeNext } from './next-destination';
 
 type AuthMode = 'login' | 'register';
@@ -32,6 +32,7 @@ export function AuthPage({ mode }: AuthPageProps) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [passwordDraft, setPasswordDraft] = useState('');
+  const [skipPanelIntro] = useState(() => hasKeynoteIntroPlayed());
   const isRegistration = mode === 'register';
   const passwordResetSucceeded = !isRegistration && new URLSearchParams(location.search).get('reset') === 'success';
   const passwordStrength = isRegistration ? getPasswordStrength(passwordDraft) : 0;
@@ -87,8 +88,8 @@ export function AuthPage({ mode }: AuthPageProps) {
         <KeynoteStage />
 
         <section
-          className="auth-panel auth-panel--keynote keynote-reveal"
-          style={{ '--reveal-delay': '220ms' } as CSSProperties}
+          className={`auth-panel auth-panel--keynote${skipPanelIntro ? ' auth-panel--settled' : ' keynote-reveal'}`}
+          style={skipPanelIntro ? undefined : ({ '--reveal-delay': '220ms' } as CSSProperties)}
           aria-label={isRegistration ? 'Registration' : 'Sign in'}
         >
           <div className="auth-keynote-shell">

@@ -79,18 +79,45 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+let introAlreadyPlayed = false;
+let persistedSlideIndex = 0;
+let persistedVotes: Record<string, string | null> = {
+  'theme-choice': null,
+  'weekend-recharge': 'road-trip',
+  'day-one-app': null,
+};
+
+/** @internal Exposed for AuthPage & tests so route switches between /, /login, and /register do not replay entrance bounce. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function hasKeynoteIntroPlayed(): boolean {
+  return introAlreadyPlayed;
+}
+
+/** @internal Exposed for unit tests to isolate per-test state. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function resetKeynoteStageState(): void {
+  introAlreadyPlayed = false;
+  persistedSlideIndex = 0;
+  persistedVotes = {
+    'theme-choice': null,
+    'weekend-recharge': 'road-trip',
+    'day-one-app': null,
+  };
+}
+
 export function KeynoteStage() {
   const stageRef = useRef<HTMLDivElement>(null);
   const rigRef = useRef<HTMLDivElement>(null);
   const sheenRef = useRef<HTMLDivElement>(null);
 
-  const [slideIndex, setSlideIndex] = useState(0);
-  const [votes, setVotes] = useState<Record<string, string | null>>({
-    'theme-choice': null,
-    'weekend-recharge': 'road-trip',
-    'day-one-app': null,
-  });
+  const [skipIntro] = useState(() => introAlreadyPlayed);
+  const [slideIndex, setSlideIndex] = useState(() => persistedSlideIndex);
+  const [votes, setVotes] = useState<Record<string, string | null>>(() => ({ ...persistedVotes }));
   const [justVotedPollId, setJustVotedPollId] = useState<string | null>(null);
+
+  useEffect(() => {
+    introAlreadyPlayed = true;
+  }, []);
 
   const activePoll = DEMO_POLLS[slideIndex];
   const chosenOptionId = votes[activePoll.id] ?? null;
@@ -180,18 +207,24 @@ export function KeynoteStage() {
   function handleSelectOption(pollId: string, optionId: string) {
     setVotes((current) => {
       const nextValue = current[pollId] === optionId ? null : optionId;
+      const updated = { ...current, [pollId]: nextValue };
+      persistedVotes = updated;
       setJustVotedPollId(nextValue ? pollId : null);
-      return { ...current, [pollId]: nextValue };
+      return updated;
     });
   }
 
   function handleSelectSlide(nextIndex: number) {
     setJustVotedPollId(null);
+    persistedSlideIndex = nextIndex;
     setSlideIndex(nextIndex);
   }
 
   return (
-    <section className="keynote-stage" aria-label="Yask live poll preview">
+    <section
+      className={`keynote-stage${skipIntro ? ' keynote-stage--settled' : ''}`}
+      aria-label="Yask live poll preview"
+    >
       <div className="keynote-hero">
         <div className="keynote-badge keynote-reveal" style={{ '--reveal-delay': '40ms' } as CSSProperties}>
           <span className="keynote-badge__dot" aria-hidden="true" />
@@ -273,61 +306,63 @@ export function KeynoteStage() {
                 key={activePoll.id}
                 className={`keynote-demo-poll keynote-slide-in${justVotedPollId === activePoll.id ? ' keynote-demo-poll--just-voted' : ''}`}
               >
-                <div className="keynote-demo-poll__head">
-                  <div className="keynote-demo-poll__author">
-                    <span
-                      className={`keynote-demo-avatar keynote-demo-avatar--${activePoll.avatarTone}`}
-                      aria-hidden="true"
-                    >
-                      {activePoll.initials}
-                    </span>
-                    <div className="keynote-demo-poll__identity">
-                      <strong>{activePoll.author}</strong>
-                      <span>
-                        {activePoll.handle} · {activePoll.time}
-                      </span>
-                    </div>
-                  </div>
-                  <span className={`keynote-demo-count${hasVoted ? ' is-voted' : ''}`}>
-                    {hasVoted ? '✓ Vote recorded' : `${totalVotes.toLocaleString()} votes`}
-                  </span>
-                </div>
-
-                <p className="keynote-demo-poll__question">{activePoll.question}</p>
-
-                <div className="keynote-demo-options" role="group" aria-label={activePoll.question}>
-                  {activePoll.options.map((option, index) => {
-                    const isChosen = chosenOptionId === option.id;
-                    const percent = optionPercents[index];
-                    const chosenToneClass = isChosen
-                      ? activePoll.accentOrange
-                        ? ' is-chosen is-chosen--orange'
-                        : ' is-chosen'
-                      : '';
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        aria-pressed={isChosen}
-                        className={`keynote-demo-option${chosenToneClass}${hasVoted ? ' has-results' : ''}`}
-                        onClick={() => handleSelectOption(activePoll.id, option.id)}
+                <div className="keynote-demo-poll__body">
+                  <div className="keynote-demo-poll__head">
+                    <div className="keynote-demo-poll__author">
+                      <span
+                        className={`keynote-demo-avatar keynote-demo-avatar--${activePoll.avatarTone}`}
+                        aria-hidden="true"
                       >
-                        <span className="keynote-demo-option__row">
-                          <span className="keynote-demo-option__label">{option.label}</span>
-                          <span className="keynote-demo-option__pct">{hasVoted ? `${percent}%` : ''}</span>
+                        {activePoll.initials}
+                      </span>
+                      <div className="keynote-demo-poll__identity">
+                        <strong>{activePoll.author}</strong>
+                        <span>
+                          {activePoll.handle} · {activePoll.time}
                         </span>
-                        <span className="keynote-demo-bar-track" aria-hidden="true">
-                          <span
-                            className="keynote-demo-bar-fill"
-                            style={{
-                              width: hasVoted ? `${percent}%` : '0%',
-                              opacity: hasVoted ? (isChosen ? 1 : 0.45) : 0,
-                            }}
-                          />
-                        </span>
-                      </button>
-                    );
-                  })}
+                      </div>
+                    </div>
+                    <span className={`keynote-demo-count${hasVoted ? ' is-voted' : ''}`}>
+                      {hasVoted ? '✓ Vote recorded' : `${totalVotes.toLocaleString()} votes`}
+                    </span>
+                  </div>
+
+                  <p className="keynote-demo-poll__question">{activePoll.question}</p>
+
+                  <div className="keynote-demo-options" role="group" aria-label={activePoll.question}>
+                    {activePoll.options.map((option, index) => {
+                      const isChosen = chosenOptionId === option.id;
+                      const percent = optionPercents[index];
+                      const chosenToneClass = isChosen
+                        ? activePoll.accentOrange
+                          ? ' is-chosen is-chosen--orange'
+                          : ' is-chosen'
+                        : '';
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          aria-pressed={isChosen}
+                          className={`keynote-demo-option${chosenToneClass}${hasVoted ? ' has-results' : ''}`}
+                          onClick={() => handleSelectOption(activePoll.id, option.id)}
+                        >
+                          <span className="keynote-demo-option__row">
+                            <span className="keynote-demo-option__label">{option.label}</span>
+                            <span className="keynote-demo-option__pct">{hasVoted ? `${percent}%` : ''}</span>
+                          </span>
+                          <span className="keynote-demo-bar-track" aria-hidden="true">
+                            <span
+                              className="keynote-demo-bar-fill"
+                              style={{
+                                width: hasVoted ? `${percent}%` : '0%',
+                                opacity: hasVoted ? (isChosen ? 1 : 0.45) : 0,
+                              }}
+                            />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className="keynote-demo-poll__foot">

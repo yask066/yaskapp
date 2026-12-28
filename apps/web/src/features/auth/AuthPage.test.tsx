@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, test, vi } from 'vitest';
 import { AuthPage } from './AuthPage';
+import { resetKeynoteStageState } from './KeynoteStage';
 
 const signIn = vi.fn();
 const register = vi.fn();
@@ -18,6 +19,7 @@ vi.mock('../../app/session-provider', () => ({
 }));
 
 afterEach(() => {
+  resetKeynoteStageState();
   signIn.mockReset();
   signIn.mockResolvedValue(undefined);
   register.mockReset();
