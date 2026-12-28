@@ -135,6 +135,18 @@ describe('notificationReducer', () => {
     expect(result.pendingIds).toEqual(['notification-2']);
     expect(duplicate.pendingIds).toEqual(['notification-2']);
   });
+
+  it('preserves nextCursor across reconcile after loading additional pages', () => {
+    const first = item({ id: 'a' });
+    const second = item({ id: 'b', createdAt: '2026-09-18T12:00:00.000Z' });
+    const page1 = notificationReducer(initialNotificationState, { type: 'reconcile', items: [first], unreadCount: 2, nextCursor: 'cursor-2' });
+    const page2 = notificationReducer(page1, { type: 'merge', items: [second], unreadCount: 2, nextCursor: null, fromLoadMore: true });
+    expect(page2.nextCursor).toBeNull();
+
+    const reconciled = notificationReducer(page2, { type: 'reconcile', items: [first], unreadCount: 2, nextCursor: 'cursor-2' });
+    expect(reconciled.nextCursor).toBeNull();
+    expect(reconciled.ids).toEqual(['a', 'b']);
+  });
 });
 
 function ProviderProbe() {
@@ -299,5 +311,29 @@ describe('NotificationProvider session lifecycle', () => {
 
     expect(screen.getByTestId('notification-ids')).toBeEmptyDOMElement();
     expect(screen.getByTestId('unread-count')).toHaveTextContent('3');
+  });
+
+  it('does not reset notifications or reconnect WebSocket when profile fields change for the same user', async () => {
+    const view = render(<NotificationProvider><ProviderProbe /></NotificationProvider>);
+    await waitFor(() => expect(screen.getByTestId('unread-count')).toHaveTextContent('3'));
+    expect(getUnreadCount).toHaveBeenCalledTimes(1);
+
+    session.current = { ...session.current, user: { id: 'user-1' } };
+    view.rerender(<NotificationProvider><ProviderProbe /></NotificationProvider>);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(getUnreadCount).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('unread-count')).toHaveTextContent('3');
+  });
+
+  it('surfaces an error message when markAllRead fails', async () => {
+    markAllNotificationsRead.mockRejectedValueOnce(new Error('network'));
+    listNotifications.mockResolvedValueOnce({ items: [item()], unreadCount: 1, nextCursor: null });
+    render(<NotificationProvider><ProviderProbe /></NotificationProvider>);
+    await waitFor(() => expect(screen.getByTestId('unread-count')).toHaveTextContent('3'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'read all' }));
+
+    await waitFor(() => expect(screen.getByTestId('notification-error')).toHaveTextContent('Unable to mark all notifications as read'));
   });
 });

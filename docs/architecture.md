@@ -22,7 +22,7 @@ Flutter и React обращаются к одному API. API хранит да
 
 | Данные | Основные таблицы |
 | --- | --- |
-| Аккаунты и профили | `users`, `profiles` |
+| Аккаунты и профили | `users`, `profiles`, `password_reset_tokens` |
 | Опросы и обсуждения | `polls`, `poll_options`, `poll_votes`, `comments`, `likes` |
 | Подписки | `follows` |
 | Уведомления | `notifications`, `notification_preferences`, `notification_devices`, `notification_push_jobs` |
@@ -45,6 +45,15 @@ Cookie-записи и WebSocket проверяют доверенный `Origin
 Проверки ролей, санкций, владельца и доступности объекта выполняются на сервере.
 Скрытая кнопка в клиенте не заменяет проверку API.
 
+Восстановление пароля управляется флагом `PASSWORD_RESET_ENABLED` и использует
+одноразовые 256-битные токены (`password_reset_tokens` хранит только
+`HMAC-SHA256` с отдельным `PASSWORD_RESET_TOKEN_SECRET`). Ссылка строится от
+доверенного `PUBLIC_WEB_URL` с токеном во фрагменте `#token=...` и отправляется
+асинхронно через SMTP/Mailpit (`services/api/src/modules/mail`). Подтверждение
+сброса атомарно меняет пароль, увеличивает `session_version`, отзывает
+`notification_devices`, разрывает активные WebSocket через Redis `session.revoked`
+и очищает `yaskapp_session` cookie.
+
 ## Карта API
 
 Точные тела, ошибки и ограничения находятся в схемах маршрутов и общих типах.
@@ -53,6 +62,7 @@ Cookie-записи и WebSocket проверяют доверенный `Origin
 | Задача | Основные маршруты | Исходник |
 | --- | --- | --- |
 | Регистрация и сессия | `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/me` | [auth.routes.ts](../services/api/src/modules/auth/auth.routes.ts) |
+| Восстановление пароля | `/auth/password-reset/request`, `/auth/password-reset/validate`, `/auth/password-reset/confirm` | [password-reset.routes.ts](../services/api/src/modules/auth/password-reset.routes.ts) |
 | Профили и подписки | `/profiles/me`, `/users/:userId`, `/users/:userId/follow` | [profiles.routes.ts](../services/api/src/modules/profiles/profiles.routes.ts) |
 | Опросы, голоса, лайки, комментарии | `/polls`, `/polls/subscriptions`, `/polls/:pollId` и дочерние маршруты | [polls.routes.ts](../services/api/src/modules/polls/polls.routes.ts) |
 | Поиск | `/search` | [search.routes.ts](../services/api/src/modules/search/search.routes.ts) |

@@ -265,4 +265,38 @@ describe('SessionProvider', () => {
     await waitFor(() => expect(screen.getByText('anonymous')).toBeInTheDocument());
     expect(queryClient.getQueryData(['profile', 'private'])).toBeUndefined();
   });
+
+  it('waits for an in-flight logout to finish before starting a subsequent login without aborting logout', async () => {
+    let releaseLogout!: (response: Response) => void;
+    const events: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+      const path = String(url);
+      if (path === '/auth/me') return Promise.resolve(Response.json({ user }));
+      if (path === '/auth/logout') {
+        events.push('logout:start');
+        return new Promise((resolve) => {
+          init?.signal?.addEventListener('abort', () => events.push('logout:aborted'));
+          releaseLogout = (res) => { events.push('logout:done'); resolve(res); };
+        });
+      }
+      if (path === '/auth/login') {
+        events.push('login:start');
+        return Promise.resolve(Response.json({ user: { ...user, id: 'user-2', username: 'second' } }));
+      }
+      return Promise.reject(new Error(`Unexpected URL ${path}`));
+    });
+
+    renderSession();
+    await screen.findByText('member');
+
+    await act(async () => { screen.getByRole('button', { name: 'Sign out' }).click(); });
+    expect(events).toEqual(['logout:start']);
+
+    await act(async () => { screen.getByRole('button', { name: 'Sign in' }).click(); });
+    expect(events).toEqual(['logout:start']);
+
+    await act(async () => { releaseLogout(new Response(null, { status: 204 })); });
+    expect(await screen.findByText('second')).toBeInTheDocument();
+    expect(events).toEqual(['logout:start', 'logout:done', 'login:start']);
+  });
 });

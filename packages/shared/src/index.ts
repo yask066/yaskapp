@@ -2,11 +2,23 @@ import type { CursorPage } from './pagination.js';
 
 export type { CursorPage } from './pagination.js';
 
+export { SUPPORTED_COUNTRIES } from './countries.js';
+export type { SupportedCountry, SupportedCountryCode } from './countries.js';
+
 export type {
   AccountDeletionStatus,
   AccountDeletionStatusResponse,
   AccountDeletionVerificationResponse
 } from './account-deletion.js';
+
+export type {
+  PasswordResetConfirmInput,
+  PasswordResetConfirmResponse,
+  PasswordResetRequestInput,
+  PasswordResetRequestResponse,
+  PasswordResetValidateInput,
+  PasswordResetValidateResponse
+} from './password-reset.js';
 
 export type PollVisibility = 'public' | 'followers' | 'private';
 

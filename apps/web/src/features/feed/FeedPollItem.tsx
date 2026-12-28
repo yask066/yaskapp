@@ -9,6 +9,7 @@ export interface FeedPollItemProps {
   indexInBatch: number;
   viewerId?: string | null;
   isVoting?: boolean;
+  pendingOptionId?: string | null;
   isLiking?: boolean;
   onVote?: (pollId: string, optionId: string) => void;
   onCancelVote?: (pollId: string) => void;
@@ -17,7 +18,7 @@ export interface FeedPollItemProps {
   onOpenComments?: (poll: Poll) => void;
 }
 
-export const FeedPollItem = memo(function FeedPollItem({ poll, contextKey, indexInBatch, viewerId, isVoting, isLiking, onVote, onCancelVote, onLike, onDelete, onOpenComments }: FeedPollItemProps) {
+export const FeedPollItem = memo(function FeedPollItem({ poll, contextKey, indexInBatch, viewerId, isVoting, pendingOptionId, isLiking, onVote, onCancelVote, onLike, onDelete, onOpenComments }: FeedPollItemProps) {
   return <EntryMotion key={poll.id} contextKey={contextKey} itemId={poll.id} visible indexInBatch={indexInBatch}>
     <PollCard
       poll={poll}
@@ -25,6 +26,7 @@ export const FeedPollItem = memo(function FeedPollItem({ poll, contextKey, index
       style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 560px' }}
       viewerId={viewerId}
       isVoting={isVoting}
+      pendingOptionId={pendingOptionId}
       isLiking={isLiking}
       onVote={onVote}
       onCancelVote={onCancelVote}

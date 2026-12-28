@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:yaskapp_mobile/src/core/config/api_config.dart';
 import 'package:yaskapp_mobile/src/features/auth/auth_api_client.dart';
 import 'package:yaskapp_mobile/src/features/auth/country_selector.dart';
+import 'package:yaskapp_mobile/src/features/auth/forgot_password_screen.dart';
 import 'package:yaskapp_mobile/src/features/auth/auth_screen.dart';
 import 'package:yaskapp_mobile/src/features/account_deletion/account_deletion_screen.dart';
 
@@ -137,5 +138,33 @@ void main() {
 
     expect(find.text('Email or username is already taken.'), findsOneWidget);
     expect(find.text('Belarus'), findsOneWidget);
+  });
+
+  testWidgets('tapping Forgot password opens ForgotPasswordScreen with email',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthScreen(
+          authApiClient: AuthApiClient(
+            config: const ApiConfig(baseUrl: 'http://api.test'),
+            httpClient: MockClient((_) async => http.Response('{}', 500)),
+          ),
+          onAuthenticated: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'member@example.com',
+    );
+    await tester.ensureVisible(find.text('Forgot password?'));
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ForgotPasswordScreen), findsOneWidget);
+    expect(find.text('RESET PASSWORD'), findsOneWidget);
+    expect(find.text('member@example.com'), findsOneWidget);
   });
 }

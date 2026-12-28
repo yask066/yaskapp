@@ -440,14 +440,14 @@ export function CommentList({
         <p role="status">This comment is outside the loaded pages.</p>
         <ul>{renderRootComment(targetRoot, 0)}</ul>
       </section> : null}
-      {focusedReplyId && target?.comment && !target?.root && (!target.rootIsPending || target.rootError) && !isCommentHidden(commentOverlays, target.comment) ? <section className="comment-list__target" aria-label="Comment from link">
+      {focusedReplyId && target?.comment && !target?.root && !isCommentHidden(commentOverlays, target.comment) ? <section className="comment-list__target" aria-label="Comment from link">
         <p role="status">This reply is outside the loaded comment pages.</p>
-        {target?.rootIsPending ? <p role="status">Loading the reply’s parent comment…</p> : null}
-        {target?.rootError ? <div className="comment-thread__error">
+        {target.rootIsPending ? <p role="status">Loading the reply’s parent comment…</p> : null}
+        {target.rootError ? <div className="comment-thread__error">
           <p role="alert">{linkedCommentErrorMessage(target.rootError, true)}</p>
           {!isPermanentTargetError(target.rootError) ? <button className="button" type="button" onClick={(event) => { focusRetryLandmark(event.currentTarget); target.retryRoot(); }}>Retry loading linked parent</button> : null}
         </div> : null}
-        <ul className="comment-thread__list"><li
+        {!target.rootIsPending || target.rootError ? <ul className="comment-thread__list"><li
           className="comment-card comment-thread__reply comment-card--focused"
           data-list-item-id={target.comment.id}
           ref={setFocusedTargetNode}
@@ -456,7 +456,7 @@ export function CommentList({
         >
           <p className="comment-card__author"><strong>{target.comment.author.displayName || target.comment.author.username}</strong> <span>@{target.comment.author.username}</span></p>
           <p className="comment-card__body">{target.comment.body}</p>
-        </li></ul>
+        </li></ul> : null}
       </section> : null}
       <ContentEntryTransition loading={commentsQuery.isPending && !commentsQuery.data} kind="comment" rows={2}>
       {rootOverlays.length ? <section className="comment-list__overlay" aria-label="Your new comments">
@@ -479,6 +479,7 @@ export function CommentList({
         error={commentsQuery.error}
         itemName="comments"
         refreshLabel="comments"
+        onRefresh={() => void refreshComments()}
         onLoadMore={loadMore}
       /> : null}
       {(commentsQuery.isFetching && commentsQuery.data && !commentsQuery.isFetchingNextPage) || currentRefreshState.pending

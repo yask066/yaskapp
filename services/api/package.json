@@ -21,9 +21,11 @@
     "account-deletion:journal-init": "tsx src/jobs/initialize-account-deletion-journal.ts",
     "account-deletion:journal-import-legacy": "tsx src/jobs/run-import-account-deletion-cloud-journal.ts",
     "account-deletion:journal-reapply": "tsx src/jobs/reapply-account-deletions.ts",
-    "test": "npm run db:migrate && node --import tsx --test --test-reporter spec $(find src -name '*.test.ts' | sort)",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "poll-feed-snapshots:cleanup": "tsx src/jobs/cleanup-poll-feed-snapshots.ts"
+    "moderation-idempotency:cleanup": "tsx src/jobs/cleanup-moderation-idempotency.ts",
+    "test": "npm run db:migrate && node ../../scripts/run-api-tests.mjs",
+    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit",
+    "poll-feed-snapshots:cleanup": "tsx src/jobs/cleanup-poll-feed-snapshots.ts",
+    "password-reset-tokens:cleanup": "tsx src/jobs/cleanup-password-reset-tokens.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.609.0",
@@ -32,16 +34,19 @@
     "@fastify/multipart": "^10.1.1",
     "@fastify/websocket": "^11.3.0",
     "@yaskapp/shared": "0.1.0",
+    "bcryptjs": "^3.0.3",
     "dotenv": "^16.4.5",
     "fastify": "^5.10.0",
     "firebase-admin": "^14.3.0",
     "ioredis": "^5.4.1",
+    "nodemailer": "^10.6.3",
     "pg": "^8.12.0",
     "sharp": "^0.35.3",
     "zod": "^3.23.8"
   },
   "devDependencies": {
     "@types/node": "^20.14.10",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.11.6",
     "tsx": "~4.19.4",
     "typescript": "^5.5.3"

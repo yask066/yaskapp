@@ -33,7 +33,7 @@ test('notification actors expose a public avatar URL', async () => {
     comment_author_deleted_at: null
   });
 
-  assert.equal(notification.actor?.avatarUrl, '/media/avatars/actor-1');
+  assert.equal(notification.actor?.avatarUrl, '/media/avatars/actor-1?v=avatar');
 });
 
 test('notification mapping exposes canonical target type and strips unsafe payload fields', async () => {

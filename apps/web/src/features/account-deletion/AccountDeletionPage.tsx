@@ -44,7 +44,9 @@ export function AccountDeletionPage() {
   const acceptedWithoutReceipt = !receipt && searchParams.get('status') === 'accepted';
   const cleanupApplied = useRef(false);
   const inFlight = useRef(false);
+  const terminalNotStarted = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const isNotStarted = statusResult?.status === 'not_started';
 
   useLayoutEffect(() => { headingRef.current?.focus(); }, [receipt, verification]);
 
@@ -88,16 +90,21 @@ export function AccountDeletionPage() {
   }, [acceptedWithoutReceipt, cleanupFailed, setAccountDeletionPending]);
 
   useEffect(() => {
-    if (!receipt || !receiptLockReady) return undefined;
+    if (!receipt || !receiptLockReady || isNotStarted) return undefined;
     let alive = true;
     let delay = 2_000;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = async () => {
-      if (!alive) return;
+      if (!alive || terminalNotStarted.current) return;
       setChecking(true);
       try {
         const next = await getAccountDeletionStatus(receipt.statusToken);
-        if (!alive) return;
+        if (!alive || terminalNotStarted.current) return;
+        if (next.status === 'not_started' && inFlight.current) {
+          timer = setTimeout(() => { void check(); }, delay);
+          delay = Math.min(30_000, delay * 2);
+          return;
+        }
         setStatusResult(next);
         if (!cleanupFailed) setError(null);
         if (next.status === 'completed') {
@@ -119,12 +126,8 @@ export function AccountDeletionPage() {
           setReceipt(null);
           return;
         }
-        if (next.status === 'not_started' && inFlight.current) {
-          timer = setTimeout(() => { void check(); }, delay);
-          delay = Math.min(30_000, delay * 2);
-          return;
-        }
         if (next.status === 'not_started') {
+          terminalNotStarted.current = true;
           await setAccountDeletionPending?.(false);
           setError('The deletion request was not accepted. Verify your password again to restart.');
           setChecking(false);
@@ -171,24 +174,34 @@ export function AccountDeletionPage() {
     };
     void check();
     return () => { alive = false; if (timer) clearTimeout(timer); };
-  }, [cleanupFailed, completeAccountDeletion, pending, receipt, receiptLockReady, setAccountDeletionPending]);
+  }, [cleanupFailed, completeAccountDeletion, isNotStarted, pending, receipt, receiptLockReady, setAccountDeletionPending]);
 
   async function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (inFlight.current) return;
     inFlight.current = true;
+    const usingSession = session?.status === 'authenticated';
     setPending(true);
     setError(null);
     try {
       const result = await verifyAccountDeletion({
-        ...(session?.status === 'authenticated' ? {} : { login: login.trim() }),
+        ...(usingSession ? {} : { login: login.trim() }),
         password,
       });
       setVerification({ operationId: result.operationId, deletionToken: result.deletionToken, statusToken: result.statusToken, statusTokenExpiresAt: result.statusTokenExpiresAt });
       setPassword('');
       setUnderstood(false);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Could not verify your password.');
+      const sessionExpired = usingSession && reason instanceof ApiError && (
+        (reason.status === 401 && reason.message === 'Authentication is required.')
+        || (reason.status === 400 && reason.code === 'validation_error')
+      );
+      if (sessionExpired) {
+        session?.signOut?.();
+        setError('Your session expired. Enter your login and password to verify account deletion.');
+      } else {
+        setError(reason instanceof Error ? reason.message : 'Could not verify your password.');
+      }
     } finally {
       inFlight.current = false;
       setPending(false);
@@ -214,6 +227,7 @@ export function AccountDeletionPage() {
   async function acceptDeletion() {
     if (!verification || !understood || inFlight.current) return;
     inFlight.current = true;
+    terminalNotStarted.current = false;
     setPending(true);
     setError(null);
     const saved = {
@@ -232,6 +246,8 @@ export function AccountDeletionPage() {
         try {
           const current = await getAccountDeletionStatus(verification.statusToken);
           if (current.status === 'not_started') {
+            terminalNotStarted.current = true;
+            await setAccountDeletionPending?.(false);
             setStatusResult(current);
             setError(requestError instanceof Error ? requestError.message : 'The deletion request was not accepted. Please try again.');
           } else {
@@ -275,6 +291,7 @@ export function AccountDeletionPage() {
 
   function restartVerification() {
     clearAccountDeletionReceipt();
+    terminalNotStarted.current = false;
     void setAccountDeletionPending?.(false);
     setReceipt(null);
     setReceiptExpired(false);

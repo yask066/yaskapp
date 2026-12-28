@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NotificationType } from '@yaskapp/shared';
 import { getNotificationPreferences, patchNotificationPreferences } from '../../api/notifications';
 import type { NotificationPreferences } from '../../api/models';
@@ -13,18 +13,30 @@ const types: Array<{ type: NotificationType; label: string }> = [
 
 export function NotificationPreferencesPage() {
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<NotificationType | null>(null);
+  const mountedRef = useRef(true);
+
+  const loadPreferences = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    void getNotificationPreferences().then((next) => {
+      if (!mountedRef.current) return;
+      setPreferences(next);
+      setLoading(false);
+    }).catch(() => {
+      if (!mountedRef.current) return;
+      setError('Unable to load notification settings.');
+      setLoading(false);
+    });
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    void getNotificationPreferences().then((next) => {
-      if (active) setPreferences(next);
-    }).catch(() => {
-      if (active) setError('Unable to load notification settings.');
-    });
-    return () => { active = false; };
-  }, []);
+    mountedRef.current = true;
+    loadPreferences();
+    return () => { mountedRef.current = false; };
+  }, [loadPreferences]);
 
   async function toggle(type: NotificationType) {
     if (!preferences || pending) return;
@@ -35,12 +47,14 @@ export function NotificationPreferencesPage() {
     setPreferences({ ...preferences, [type]: { ...preferences[type], inApp } });
     try {
       const next = await patchNotificationPreferences({ [type]: { inApp } });
-      setPreferences(next);
+      if (mountedRef.current) setPreferences(next);
     } catch {
-      setPreferences(previous);
-      setError('Unable to save that setting. Please try again.');
+      if (mountedRef.current) {
+        setPreferences(previous);
+        setError('Unable to save that setting. Please try again.');
+      }
     } finally {
-      setPending(null);
+      if (mountedRef.current) setPending(null);
     }
   }
 
@@ -48,8 +62,8 @@ export function NotificationPreferencesPage() {
     <main id="main-content" className="notification-preferences-page">
       <header className="page-heading"><div><p className="eyebrow">Notifications</p><h1>Notification settings</h1></div></header>
       <p className="notification-preferences-intro">Choose which activity appears in your in-app inbox.</p>
-      {error ? <p className="inline-alert" role="alert">{error}</p> : null}
-      {!preferences && !error ? <p role="status">Loading notification settings…</p> : null}
+      {error ? <div className="notifications-state" role="alert"><p>{error}</p>{!preferences ? <button className="button" type="button" onClick={loadPreferences}>Retry</button> : null}</div> : null}
+      {loading && !preferences ? <p role="status">Loading notification settings…</p> : null}
       {preferences ? <div className="notification-preferences-list">
         {types.map(({ type, label }) => <label className="notification-preference" key={type}>
           <span>{label}</span>

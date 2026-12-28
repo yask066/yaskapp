@@ -214,10 +214,34 @@ test('renders the voted card with compact action counters', () => {
   expect(screen.getByRole('button', { name: 'Comments (0)' }).querySelector('.poll-action-count')).toHaveTextContent('0');
 });
 
-test('uses a drawn menu icon instead of a text glyph', () => {
-  renderWithProviders(<PollCard poll={poll} viewerId="user-1" onLike={vi.fn()} onOpenComments={vi.fn()} />);
+test('uses a drawn menu icon instead of a text glyph when actions are available and omits empty menus', () => {
+  const { rerender } = renderWithProviders(<PollCard poll={poll} viewerId="user-1" onLike={vi.fn()} onOpenComments={vi.fn()} />);
 
+  expect(screen.queryByRole('button', { name: 'More poll actions' })).not.toBeInTheDocument();
+
+  rerender(<PollCard poll={poll} viewerId="author-1" onDelete={vi.fn()} onLike={vi.fn()} onOpenComments={vi.fn()} />);
   expect(screen.getByRole('button', { name: 'More poll actions' }).querySelector('[data-icon="more"]')).toBeInTheDocument();
+});
+
+test('closes the overflow menu on Escape and outside pointerdown, and displays closed poll help', async () => {
+  const user = userEvent.setup();
+  renderWithProviders(
+    <PollCard poll={{ ...poll, endsAt: '2020-01-01T00:00:00.000Z' }} viewerId="author-1" onVote={vi.fn()} onDelete={vi.fn()} />,
+  );
+
+  expect(screen.getByText('This poll is closed.')).toBeInTheDocument();
+  const trigger = screen.getByRole('button', { name: 'More poll actions' });
+  await user.click(trigger);
+  expect(screen.getByRole('menuitem', { name: 'Delete poll' })).toBeInTheDocument();
+
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('menuitem', { name: 'Delete poll' })).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+
+  await user.click(trigger);
+  expect(screen.getByRole('menuitem', { name: 'Delete poll' })).toBeInTheDocument();
+  fireEvent.pointerDown(document.body);
+  expect(screen.queryByRole('menuitem', { name: 'Delete poll' })).not.toBeInTheDocument();
 });
 
 test('animates accepted reaction targets while keeping semantics immediate and remote changes pulse-free', () => {

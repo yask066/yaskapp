@@ -10,7 +10,7 @@ class FakeWebSocket implements RealtimeWebSocket {
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((event?: { code?: number; reason?: string }) => void) | null = null;
 
   constructor(url: string) {
     this.url = url;
@@ -21,7 +21,7 @@ class FakeWebSocket implements RealtimeWebSocket {
   close() { this.readyState = 3; this.onclose?.(); }
   open() { this.readyState = 1; this.onopen?.(); }
   message(value: unknown) { this.onmessage?.({ data: JSON.stringify(value) }); }
-  closeUnexpectedly() { this.readyState = 3; this.onclose?.(); }
+  closeUnexpectedly(event?: { code?: number; reason?: string }) { this.readyState = 3; this.onclose?.(event); }
 }
 
 const createdEvent: NotificationRealtimeEventV1 = {
@@ -155,5 +155,51 @@ describe('NotificationRealtimeClient', () => {
     socket.message({ type: 'account.deleted', payload: { userId: 'user-1', operationId: 'operation-1' } });
 
     expect(onAccountDeleted).toHaveBeenCalledWith({ userId: 'user-1', operationId: 'operation-1' });
+  });
+
+  it('stops reconnecting and invalidates the session on close code 4003', () => {
+    vi.useFakeTimers();
+    const onSessionInvalidated = vi.fn();
+    const client = new NotificationRealtimeClient({
+      url: '/realtime',
+      createWebSocket: (url) => new FakeWebSocket(url),
+      onSessionInvalidated,
+      reconnectBaseMs: 100,
+      reconnectJitter: 0,
+    });
+
+    client.start();
+    FakeWebSocket.instances[0].closeUnexpectedly({ code: 4003, reason: 'session_revoked' });
+    vi.advanceTimersByTime(60_000);
+
+    expect(onSessionInvalidated).toHaveBeenCalledWith('session_revoked');
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    expect(client.connectionStatus).toBe('idle');
+  });
+
+  it('pauses reconnect loop on close code 4008 until tab becomes visible', () => {
+    vi.useFakeTimers();
+    const documentRef = {
+      visibilityState: 'hidden' as Document['visibilityState'],
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+    const client = new NotificationRealtimeClient({
+      url: '/realtime',
+      createWebSocket: (url) => new FakeWebSocket(url),
+      documentRef,
+      reconnectBaseMs: 100,
+      reconnectJitter: 0,
+    });
+
+    client.start();
+    FakeWebSocket.instances[0].closeUnexpectedly({ code: 4008, reason: 'too_many_connections' });
+    vi.advanceTimersByTime(60_000);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+
+    documentRef.visibilityState = 'visible';
+    const visibilityHandler = documentRef.addEventListener.mock.calls[0]?.[1] as (() => void);
+    visibilityHandler();
+    expect(FakeWebSocket.instances).toHaveLength(2);
   });
 });

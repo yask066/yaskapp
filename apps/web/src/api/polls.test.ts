@@ -234,3 +234,14 @@ test('forwards an already-aborted signal to page requests', async () => {
   await expect(listPollsPage({}, controller.signal)).rejects.toMatchObject({ code: 'request_cancelled' });
   expect(requestCount).toBe(0);
 });
+
+test('URL-encodes pollId and commentId path segments', async () => {
+  let requestedPath = '';
+  server.use(http.get('http://localhost/polls/:pollId/comments/:commentId', ({ request }) => {
+    requestedPath = new URL(request.url).pathname;
+    return HttpResponse.json({ comment });
+  }));
+
+  await getComment('poll/1', 'comment#2');
+  expect(requestedPath).toBe('/polls/poll%2F1/comments/comment%232');
+});

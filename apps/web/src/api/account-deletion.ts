@@ -5,11 +5,16 @@ export type AccountDeletionVerificationInput = { login?: string; password: strin
 
 async function request<T>(path: string, init: RequestInit, decode: (value: unknown) => T): Promise<T> {
   let response: Response;
+  const headers = new Headers(init.headers);
+  headers.set('x-auth-mode', 'cookie');
+  if (init.body !== undefined && !headers.has('content-type')) {
+    headers.set('content-type', 'application/json');
+  }
   try {
     response = await fetch(`${import.meta.env.VITE_API_BASE_URL ?? ''}${path}`, {
       ...init,
       credentials: 'include',
-      headers: { 'content-type': 'application/json', 'x-auth-mode': 'cookie', ...init.headers },
+      headers,
     });
   } catch {
     throw new ApiError(0, 'network_error', 'The request could not be completed.');

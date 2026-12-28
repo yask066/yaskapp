@@ -1,7 +1,7 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import { decodePoll, type Poll } from '../../api/models';
-import { beginPollOperation, deleteCachedPoll, fetchPollQuery, finishPollOperation, ingestPoll, mergePollSnapshot, replacePollInQueryData, resetPollSession } from './poll-state';
+import { beginPollOperation, deleteCachedPoll, fetchPollQuery, finishPollOperation, ingestPoll, mergePollSnapshot, reconcileCachedPolls, replacePollInQueryData, resetPollSession } from './poll-state';
 
 const poll = {
   id: 'poll-1', author: { id: 'author-1', username: 'author', displayName: 'Author', avatarObjectKey: null, avatarUrl: null },
@@ -155,5 +155,62 @@ describe('InfiniteData cache compatibility', () => {
     const cached = client.getQueryData<typeof data>(key)!;
     expect(cached.pages.map((item) => item.items.map((entry) => entry.id))).toEqual([[], [otherPoll.id]]);
     expect(cached.pageParams).toBe(pageParams);
+  });
+
+  test('deleteCachedPoll removes search poll wrapper entries and leaves unrelated cached objects untouched', () => {
+    const client = new QueryClient();
+    const searchKey = ['search', 0, { q: 'q', type: 'all', sort: 'relevance' }] as const;
+    const unrelatedKey = ['popular-users'] as const;
+    const unrelatedData = { items: [{ id: 'user-1', username: 'alice' }] };
+    client.setQueryData(searchKey, {
+      items: [
+        { type: 'user', score: 2, user: { id: 'user-1' } },
+        { type: 'poll', score: 1, poll },
+        { type: 'poll', score: 0.5, poll: otherPoll },
+      ],
+      nextCursor: null,
+    });
+    client.setQueryData(unrelatedKey, unrelatedData);
+
+    deleteCachedPoll(client, poll.id);
+
+    const searchAfter = client.getQueryData<{ items: Array<{ type: string; poll?: Poll }> }>(searchKey)!;
+    expect(searchAfter.items).toHaveLength(2);
+    expect(searchAfter.items.map((item) => item.type === 'poll' ? item.poll?.id : 'user')).toEqual(['user', otherPoll.id]);
+    expect(client.getQueryData(unrelatedKey)).toBe(unrelatedData);
+  });
+});
+
+describe('reconcileCachedPolls throttling', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  test('caps batch size and enforces cooldown between consecutive reconciliations', async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    const manyPolls = Array.from({ length: 30 }, (_, index) => ({ ...poll, id: `poll-${index}` }));
+    client.setQueryData(['polls'], manyPolls);
+
+    const fetchedIds: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const id = String(input).split('/').pop()!;
+      fetchedIds.push(id);
+      return Response.json({ poll: { ...poll, id } });
+    });
+
+    await reconcileCachedPolls(client, 'viewer');
+    expect(fetchedIds).toHaveLength(20);
+
+    // Within cooldown window, already reconciled polls are skipped (only the remaining 10 are eligible)
+    fetchedIds.length = 0;
+    await reconcileCachedPolls(client, 'viewer');
+    expect(fetchedIds).toHaveLength(0);
+
+    // After cooldown expires, reconciliation runs again (still capped at 20)
+    vi.advanceTimersByTime(15_001);
+    await reconcileCachedPolls(client, 'viewer');
+    expect(fetchedIds).toHaveLength(20);
   });
 });

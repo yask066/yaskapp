@@ -8,7 +8,7 @@ export interface RealtimeWebSocket {
   onopen: (() => void) | null;
   onmessage: ((event: { data: string }) => void) | null;
   onerror: (() => void) | null;
-  onclose: (() => void) | null;
+  onclose: ((event?: { code?: number; reason?: string }) => void) | null;
   send(value: string): void;
   close(): void;
 }
@@ -18,6 +18,7 @@ export interface NotificationRealtimeClientOptions {
   createWebSocket?: (url: string) => RealtimeWebSocket;
   onEvent?: (event: NotificationRealtimeEventV1) => void;
   onAccountDeleted?: (event: { userId: string; operationId: string }) => void;
+  onSessionInvalidated?: (reason: string) => void;
   onConnectionReady?: () => void | Promise<void>;
   onStatusChange?: (status: RealtimeConnectionStatus) => void;
   onUnknownMessage?: () => void;
@@ -47,6 +48,7 @@ export class NotificationRealtimeClient {
   private heartbeatTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempt = 0;
   private started = false;
+  private pausedForConnectionLimit = false;
   private status: RealtimeConnectionStatus = 'idle';
 
   constructor(private readonly config: NotificationRealtimeClientOptions) {
@@ -65,6 +67,7 @@ export class NotificationRealtimeClient {
   start(): void {
     if (this.started) return;
     this.started = true;
+    this.pausedForConnectionLimit = false;
     this.reconnectAttempt = 0;
     this.config.documentRef?.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.connect(false);
@@ -73,6 +76,7 @@ export class NotificationRealtimeClient {
   stop(): void {
     if (!this.started && !this.socket && !this.reconnectTimer) return;
     this.started = false;
+    this.pausedForConnectionLimit = false;
     this.config.documentRef?.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.clearReconnectTimer();
     this.clearHeartbeat();
@@ -89,7 +93,12 @@ export class NotificationRealtimeClient {
   }
 
   private readonly handleVisibilityChange = (): void => {
-    if (this.started && this.config.documentRef?.visibilityState === 'visible') void this.config.reconcile?.();
+    if (!this.started || this.config.documentRef?.visibilityState !== 'visible') return;
+    if (this.pausedForConnectionLimit && !this.socket && !this.reconnectTimer) {
+      this.pausedForConnectionLimit = false;
+      this.connect(true);
+    }
+    void this.config.reconcile?.();
   };
 
   private connect(isReconnect: boolean): void {
@@ -101,15 +110,33 @@ export class NotificationRealtimeClient {
     socket.onopen = () => {
       if (this.socket !== socket || !this.started) return;
       this.reconnectAttempt = 0;
+      this.pausedForConnectionLimit = false;
       this.setStatus('open');
       this.startHeartbeat(socket);
     };
     socket.onmessage = (message: { data: string }) => this.handleMessage(socket, message.data);
     socket.onerror = () => undefined;
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       if (this.socket !== socket) return;
       this.socket = null;
       this.clearHeartbeat();
+      const code = event?.code;
+      const reason = event?.reason ?? '';
+      if (code === 4003) {
+        this.started = false;
+        this.pausedForConnectionLimit = false;
+        this.config.documentRef?.removeEventListener('visibilitychange', this.handleVisibilityChange);
+        this.setStatus('idle');
+        if (reason !== 'account_deleted') {
+          this.config.onSessionInvalidated?.(reason || 'session_revoked');
+        }
+        return;
+      }
+      if (code === 4008) {
+        this.pausedForConnectionLimit = true;
+        this.setStatus('idle');
+        return;
+      }
       this.scheduleReconnect();
     };
   }

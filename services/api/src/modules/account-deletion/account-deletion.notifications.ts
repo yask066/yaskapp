@@ -13,7 +13,7 @@ async function loadDeletion(client: PoolClient, operationId: string) {
   if (!userId) throw new Error('account_deletion_operation_not_found');
   const [targets, ownedPolls, ownedComments] = await Promise.all([
     client.query<{ target_type: 'poll' | 'comment'; target_id: string }>(
-    `SELECT target_type, target_id FROM account_deletion_content_targets
+    `SELECT target_type, target_id FROM account_deletion_deleted_content_targets
       WHERE operation_id = $1 ORDER BY target_type, target_id`,
     [operationId]
     ),
@@ -64,6 +64,7 @@ export async function purgeAccountNotifications(operationId: string): Promise<{ 
     );
     const devices = await client.query('DELETE FROM notification_devices WHERE user_id = $1', [userId]);
     const preferences = await client.query('DELETE FROM notification_preferences WHERE user_id = $1', [userId]);
+    const resetTokens = await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [userId]);
 
     const remaining = await client.query<{ exists: boolean }>(
       `SELECT EXISTS (
@@ -74,12 +75,13 @@ export async function purgeAccountNotifications(operationId: string): Promise<{ 
          SELECT 1 FROM notification_push_jobs
           WHERE recipient_user_id = $1 OR poll_id = ANY($2::uuid[]) OR comment_id = ANY($3::uuid[])
        ) OR EXISTS (SELECT 1 FROM notification_devices WHERE user_id = $1)
-          OR EXISTS (SELECT 1 FROM notification_preferences WHERE user_id = $1) AS exists`,
+          OR EXISTS (SELECT 1 FROM notification_preferences WHERE user_id = $1)
+          OR EXISTS (SELECT 1 FROM password_reset_tokens WHERE user_id = $1) AS exists`,
       [userId, pollIds, commentIds]
     );
     await client.query('COMMIT');
     const changed = (notifications.rowCount ?? 0) + (jobs.rowCount ?? 0)
-      + (devices.rowCount ?? 0) + (preferences.rowCount ?? 0);
+      + (devices.rowCount ?? 0) + (preferences.rowCount ?? 0) + (resetTokens.rowCount ?? 0);
     return { done: remaining.rows[0]?.exists !== true && changed === 0 };
   } catch (error) {
     await client.query('ROLLBACK');

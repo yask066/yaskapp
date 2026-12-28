@@ -1,0 +1,1203 @@
+/* ==========================================================================
+   Keynote Stage Auth & Start Page (A2 · Depth Light & A3 · Night Glow Dark)
+   Apple-inspired kinematics layered cleanly onto Yask's official dual palette.
+   ========================================================================== */
+
+:root {
+  --keynote-ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+  --keynote-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --keynote-phone-frame: linear-gradient(145deg, #2d3450 0%, #161a2e 48%, #3c466e 100%);
+  --keynote-phone-screen: #f7f8fc;
+  --keynote-phone-shadow: 0 38px 78px -20px rgb(31 35 53 / 36%), 0 0 0 1px rgb(255 255 255 / 22%) inset, 0 0 46px -14px rgb(79 95 168 / 30%);
+  --keynote-satellite-bg: rgb(255 255 255 / 92%);
+  --keynote-satellite-border: 1px solid rgb(31 35 53 / 10%);
+  --keynote-pill-bg: linear-gradient(180deg, #ffffff, #edf1fa);
+  --keynote-pill-border: 1px solid rgb(62 76 140 / 22%);
+  --keynote-pill-shadow: 0 3px 10px rgb(31 35 53 / 10%);
+  --keynote-orange-soft: rgb(234 88 12 / 11%);
+  --keynote-orange-border: rgb(234 88 12 / 26%);
+  --keynote-orange-text: #d44906;
+  --keynote-bar-orange: linear-gradient(90deg, #ea580c, #fb923c);
+  --keynote-bar-orange-shadow: 0 2px 8px rgb(234 88 12 / 40%);
+  --keynote-gradient-a: #ea580c;
+  --keynote-gradient-b: #f97316;
+  --keynote-gradient-c: #4f5fa8;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  --keynote-phone-frame: linear-gradient(145deg, #323a5e 0%, #151a2e 46%, #2a3152 100%);
+  --keynote-phone-screen: #0d1224;
+  --keynote-phone-shadow: 0 40px 84px -18px rgb(0 0 0 / 62%), 0 0 0 1px rgb(255 255 255 / 18%) inset, 0 0 58px -10px rgb(91 108 255 / 38%);
+  --keynote-satellite-bg: rgb(20 25 46 / 88%);
+  --keynote-satellite-border: 1px solid rgb(255 255 255 / 14%);
+  --keynote-pill-bg: linear-gradient(180deg, rgb(142 156 255 / 26%), rgb(142 156 255 / 12%));
+  --keynote-pill-border: 1px solid rgb(142 156 255 / 38%);
+  --keynote-pill-shadow: 0 4px 14px rgb(0 0 0 / 28%);
+  --keynote-orange-soft: rgb(255 122 26 / 14%);
+  --keynote-orange-border: rgb(255 122 26 / 30%);
+  --keynote-orange-text: #ff9447;
+  --keynote-bar-orange: linear-gradient(90deg, #ff7a1a, #ffb066);
+  --keynote-bar-orange-shadow: 0 0 12px rgb(255 122 26 / 70%);
+  --keynote-gradient-a: #ff7a1a;
+  --keynote-gradient-b: #ffa35c;
+  --keynote-gradient-c: #8e9cff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+    --keynote-phone-frame: linear-gradient(145deg, #323a5e 0%, #151a2e 46%, #2a3152 100%);
+    --keynote-phone-screen: #0d1224;
+    --keynote-phone-shadow: 0 40px 84px -18px rgb(0 0 0 / 62%), 0 0 0 1px rgb(255 255 255 / 18%) inset, 0 0 58px -10px rgb(91 108 255 / 38%);
+    --keynote-satellite-bg: rgb(20 25 46 / 88%);
+    --keynote-satellite-border: 1px solid rgb(255 255 255 / 14%);
+    --keynote-pill-bg: linear-gradient(180deg, rgb(142 156 255 / 26%), rgb(142 156 255 / 12%));
+    --keynote-pill-border: 1px solid rgb(142 156 255 / 38%);
+    --keynote-pill-shadow: 0 4px 14px rgb(0 0 0 / 28%);
+    --keynote-orange-soft: rgb(255 122 26 / 14%);
+    --keynote-orange-border: rgb(255 122 26 / 30%);
+    --keynote-orange-text: #ff9447;
+    --keynote-bar-orange: linear-gradient(90deg, #ff7a1a, #ffb066);
+    --keynote-bar-orange-shadow: 0 0 12px rgb(255 122 26 / 70%);
+    --keynote-gradient-a: #ff7a1a;
+    --keynote-gradient-b: #ffa35c;
+    --keynote-gradient-c: #8e9cff;
+  }
+}
+
+/* ==========================================================================
+   Start-Screen Loading Shell (prevents feed/auth flash on initial check)
+   ========================================================================== */
+.start-loading-page {
+  position: relative;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--page-bg);
+}
+
+.start-loading-card {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 28px 36px;
+  border: var(--card-border);
+  border-radius: 24px;
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+  -webkit-backdrop-filter: var(--card-backdrop);
+  backdrop-filter: var(--card-backdrop);
+  color: var(--muted);
+}
+
+.start-loading-card p {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   Keynote Page Layout & Top Utility Strip
+   ========================================================================== */
+.auth-page--keynote {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 100vh;
+  padding: 14px clamp(16px, 4vw, 40px) 24px;
+  overflow-x: clip;
+  background: var(--page-bg);
+}
+
+.auth-keynote-topbar {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: min(100%, 1240px);
+  margin: 0 auto 6px;
+}
+
+.auth-keynote-topbar__guest {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: var(--follow-border);
+  border-radius: 999px;
+  background: var(--follow-bg);
+  box-shadow: var(--follow-shadow);
+  color: var(--accent);
+  font-size: 0.84rem;
+  font-weight: 700;
+  transition: background-color 180ms ease, box-shadow 180ms ease, transform 180ms var(--keynote-ease-spring);
+}
+
+.auth-keynote-topbar__guest:hover {
+  background: var(--follow-hover-bg);
+  box-shadow: var(--follow-hover-shadow);
+  transform: translateY(-1px);
+}
+
+.auth-keynote-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.24fr) minmax(0, 0.88fr);
+  gap: clamp(24px, 3.6vw, 52px);
+  align-items: start;
+  width: min(100%, 1240px);
+  margin: clamp(8px, 2.4vh, 28px) auto 0;
+  padding-block: 4px 12px;
+}
+
+/* ==========================================================================
+   Left Column: Keynote Hero Typography + 3D Hardware Stage
+   ========================================================================== */
+.keynote-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.keynote-hero {
+  max-width: 560px;
+}
+
+.keynote-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 5px 13px;
+  border: 1px solid var(--keynote-orange-border);
+  border-radius: 999px;
+  background: var(--keynote-orange-soft);
+  color: var(--keynote-orange-text);
+  font-size: 0.76rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.keynote-badge__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--primary);
+  box-shadow: 0 0 10px var(--primary);
+}
+
+.keynote-headline {
+  margin: 0;
+  font-size: clamp(2rem, 3.6vw, 2.95rem);
+  font-weight: 900;
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  color: var(--text);
+}
+
+.keynote-gradient-text {
+  background: linear-gradient(
+    110deg,
+    var(--keynote-gradient-a) 0%,
+    var(--keynote-gradient-b) 28%,
+    var(--keynote-gradient-c) 68%,
+    var(--keynote-gradient-a) 100%
+  );
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.keynote-subtitle {
+  margin: 10px 0 0;
+  font-size: clamp(0.92rem, 1.15vw, 1rem);
+  line-height: 1.48;
+  color: var(--muted);
+}
+
+/* 3D iPhone Hardware Rig */
+.keynote-stage-3d {
+  perspective: 1400px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 10px 18px 14px;
+}
+
+.keynote-phone-rig {
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.keynote-phone-chassis {
+  position: relative;
+  width: 314px;
+  max-width: 100%;
+  padding: 10px;
+  border-radius: 44px;
+  background: var(--keynote-phone-frame);
+  box-shadow: var(--keynote-phone-shadow);
+  transform-style: preserve-3d;
+}
+
+.keynote-phone-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: 44px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--gx, 30%) var(--gy, 20%),
+    rgb(255 255 255 / 22%) 0%,
+    transparent 52%
+  );
+  mix-blend-mode: overlay;
+}
+
+.keynote-phone-screen {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  height: 486px;
+  padding: 12px 14px 14px;
+  border: 1px solid rgb(255 255 255 / 7%);
+  border-radius: 35px;
+  background: var(--keynote-phone-screen);
+  overflow: hidden;
+}
+
+.keynote-dynamic-island {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 96px;
+  height: 24px;
+  margin: 0 auto 2px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: #060812;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 9%);
+}
+
+.keynote-dynamic-island__lens {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #1b2242;
+}
+
+.keynote-dynamic-island__pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #ff7a1a;
+  box-shadow: 0 0 8px rgb(255 122 26 / 85%);
+}
+
+.keynote-story-bars {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding-inline: 2px;
+}
+
+.keynote-story-bar {
+  height: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: background-color 240ms ease, box-shadow 240ms ease, transform 200ms ease;
+}
+
+.keynote-story-bar:hover {
+  transform: scaleY(1.3);
+}
+
+.keynote-story-bar.is-active {
+  background: var(--primary);
+  box-shadow: 0 0 10px rgb(255 122 26 / 55%);
+}
+
+.keynote-phone-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 0 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.keynote-phone-brand {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 10px;
+  background: var(--brand-dark-pill-bg);
+  box-shadow: var(--brand-dark-pill-shadow);
+}
+
+.keynote-phone-brand img {
+  display: block;
+  width: 62px;
+  height: auto;
+}
+
+.auth-page--keynote .auth-brand {
+  padding: 6px 14px;
+  border-radius: 14px;
+}
+
+.keynote-phone-live-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+/* Interactive Demo Poll Inside Phone */
+.keynote-demo-poll {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.keynote-demo-poll__body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.keynote-demo-poll__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.keynote-demo-poll__author {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.keynote-demo-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+}
+
+.keynote-demo-avatar--indigo {
+  background: linear-gradient(135deg, #5b6cff, #ea580c);
+}
+
+.keynote-demo-avatar--orange {
+  background: linear-gradient(135deg, #ea580c, #4f5fa8);
+}
+
+.keynote-demo-avatar--cobalt {
+  background: linear-gradient(135deg, #3e4c8c, #ff7a1a);
+}
+
+.keynote-demo-poll__identity {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.keynote-demo-poll__identity strong {
+  font-size: 0.8rem;
+  font-weight: 750;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.keynote-demo-poll__identity span {
+  font-size: 0.72rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.keynote-demo-count {
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.keynote-demo-count.is-voted {
+  background: var(--keynote-orange-soft);
+  color: var(--keynote-orange-text);
+}
+
+.keynote-demo-poll__question {
+  margin: 0;
+  min-height: 2.6em;
+  font-size: 0.94rem;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.keynote-demo-options {
+  display: grid;
+  gap: 6px;
+}
+
+.keynote-demo-option {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  padding: 8px 11px;
+  border: var(--opt-open-border);
+  border-radius: 12px;
+  background: var(--opt-open-bg);
+  box-shadow: var(--opt-open-shadow);
+  color: var(--text);
+  text-align: left;
+  overflow: hidden;
+  transition: transform 200ms var(--keynote-ease-spring), border-color 180ms ease, background-color 180ms ease, box-shadow 200ms ease;
+}
+
+.keynote-demo-option:hover {
+  border: var(--opt-hover-border);
+  background: var(--opt-hover-bg);
+  box-shadow: var(--opt-hover-shadow);
+  transform: translateY(-1px);
+}
+
+.keynote-demo-option:active {
+  transform: scale(0.985);
+}
+
+.keynote-demo-option.is-chosen {
+  border: var(--opt-selected-border);
+  background: var(--opt-selected-bg);
+  box-shadow: var(--opt-selected-shadow);
+}
+
+.keynote-demo-option.is-chosen--orange {
+  border-color: var(--primary);
+  background: var(--keynote-orange-soft);
+  box-shadow: 0 0 0 3px rgb(255 122 26 / 12%);
+}
+
+.keynote-demo-option__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.keynote-demo-option__label {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.keynote-demo-option.is-chosen .keynote-demo-option__label {
+  font-weight: 750;
+}
+
+.keynote-demo-option__pct {
+  flex: 0 0 auto;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.keynote-demo-option.is-chosen .keynote-demo-option__pct {
+  color: var(--accent);
+}
+
+.keynote-demo-option.is-chosen--orange .keynote-demo-option__pct {
+  color: var(--keynote-orange-text);
+}
+
+.keynote-demo-bar-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bar-track-bg);
+  box-shadow: var(--bar-track-shadow);
+  overflow: hidden;
+}
+
+.keynote-demo-bar-fill {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--bar-fill-selected);
+  transition: width 620ms var(--keynote-ease-apple), opacity 260ms ease;
+}
+
+.keynote-demo-option.is-chosen .keynote-demo-bar-fill {
+  box-shadow: var(--bar-fill-selected-shadow);
+}
+
+.keynote-demo-option.is-chosen--orange .keynote-demo-bar-fill {
+  background: var(--keynote-bar-orange);
+  box-shadow: var(--keynote-bar-orange-shadow);
+}
+
+.keynote-demo-poll__foot {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+  font-size: 0.76rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.keynote-demo-poll__stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.keynote-next-poll-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms var(--keynote-ease-spring);
+}
+
+.keynote-next-poll-btn:hover {
+  border-color: var(--accent-indigo);
+  background: var(--accent-soft);
+}
+
+.keynote-next-poll-btn:active {
+  transform: scale(0.985);
+}
+
+/* Orbiting Satellite Floating Chips (positioned cleanly outside the screen content) */
+.keynote-satellite {
+  position: absolute;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border: var(--keynote-satellite-border);
+  border-radius: 16px;
+  background: var(--keynote-satellite-bg);
+  box-shadow: var(--card-hover-shadow);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  pointer-events: none;
+}
+
+.keynote-satellite--votes {
+  top: 28px;
+  right: calc(100% + 14px);
+  transform: translateZ(46px);
+}
+
+.keynote-satellite--trend {
+  bottom: 52px;
+  right: calc(100% + 14px);
+  transform: translateZ(58px);
+}
+
+.keynote-satellite--reply {
+  top: 112px;
+  left: calc(100% + 14px);
+  width: max-content;
+  max-width: 215px;
+  transform: translateZ(52px);
+}
+
+.keynote-live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: #22c55e;
+  box-shadow: 0 0 10px #22c55e;
+}
+
+.keynote-satellite__text {
+  font-size: 0.78rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.keynote-satellite__flame {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--keynote-orange-text);
+  white-space: nowrap;
+}
+
+.keynote-satellite__avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff7a1a, #5b6cff);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.keynote-satellite__meta {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.keynote-satellite__meta strong {
+  font-size: 0.76rem;
+  font-weight: 750;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.keynote-satellite__meta span {
+  font-size: 0.72rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Right Column: Elevated Auth Panel & Sliding Mode Switcher
+   ========================================================================== */
+.auth-panel--keynote {
+  width: min(100%, 444px);
+  justify-self: center;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.auth-keynote-shell {
+  display: grid;
+  gap: 14px;
+  padding: 22px 24px 18px;
+  border: var(--card-border);
+  border-radius: 26px;
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
+  -webkit-backdrop-filter: var(--card-backdrop);
+  backdrop-filter: var(--card-backdrop);
+}
+
+.auth-keynote-shell__head {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.auth-keynote-shell__head h2 {
+  margin: 4px 0 0;
+  font-size: clamp(1.38rem, 2.3vw, 1.65rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--text);
+}
+
+.auth-keynote-shell__head p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+/* Sliding Segmented Control (Log in / Sign up) */
+.auth-segment {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border: var(--well-border);
+  border-radius: 14px;
+  background: var(--well-bg);
+  box-shadow: var(--well-shadow);
+}
+
+.auth-segment__thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border: var(--keynote-pill-border);
+  border-radius: 10px;
+  background: var(--keynote-pill-bg);
+  box-shadow: var(--keynote-pill-shadow);
+  transition: transform 360ms var(--keynote-ease-apple);
+  pointer-events: none;
+}
+
+.auth-segment[data-mode="register"] .auth-segment__thumb {
+  transform: translateX(100%);
+}
+
+.auth-segment__option {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 700;
+  transition: color 220ms ease;
+}
+
+.auth-segment__option:hover {
+  color: var(--text);
+}
+
+.auth-segment__option.is-active {
+  color: var(--text);
+}
+
+/* Keep form-panel semantics intact while blending cleanly inside keynote card */
+.auth-page--keynote .form-panel {
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.auth-page--keynote .form-panel > label {
+  margin-top: 2px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.auth-page--keynote .form-panel > label:first-of-type {
+  margin-top: 0;
+}
+
+.auth-page--keynote .form-panel > p:not(.auth-server-error):not(.auth-server-success):not(.inline-alert) {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.auth-page--keynote .form-panel input,
+.auth-page--keynote .form-panel select {
+  min-height: 40px;
+  padding: 7px 12px;
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.auth-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.auth-form-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.auth-form-field > label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-form-field > p {
+  margin: 0;
+  font-size: 0.73rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .auth-form-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.auth-page--keynote .form-panel input:focus,
+.auth-page--keynote .form-panel select:focus {
+  border-color: var(--accent-indigo);
+  box-shadow: var(--focus);
+  outline: none;
+}
+
+.auth-page--keynote .auth-submit {
+  position: relative;
+  overflow: hidden;
+  min-height: 46px;
+  margin-top: 10px;
+  font-size: 0.94rem;
+}
+
+.auth-page--keynote .auth-submit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgb(255 255 255 / 34%) 50%, transparent 75%);
+  transform: translateX(-130%);
+  pointer-events: none;
+}
+
+.auth-page--keynote .auth-submit:hover:not(:disabled)::after {
+  transform: translateX(130%);
+  transition: transform 640ms var(--keynote-ease-apple);
+}
+
+.auth-password-strength {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.auth-password-strength__seg {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bar-track-bg);
+  transition: background-color 240ms ease;
+}
+
+.auth-password-strength__seg[data-level="1"] { background: #ef4444; }
+.auth-password-strength__seg[data-level="2"] { background: #f59e0b; }
+.auth-password-strength__seg[data-level="3"] { background: #8e9cff; }
+.auth-password-strength__seg[data-level="4"] { background: #22c55e; }
+
+.auth-page--keynote .social-buttons button {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.auth-page--keynote .auth-bottom-prompt {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 0.86rem;
+}
+
+.auth-guest-strip {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.auth-guest-link {
+  color: var(--accent);
+  font-size: 0.86rem;
+  font-weight: 700;
+  transition: color 180ms ease;
+}
+
+.auth-guest-link:hover {
+  color: var(--accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ==========================================================================
+   Apple Choreographed Keyframes (gated cleanly by prefers-reduced-motion)
+   ========================================================================== */
+@media (prefers-reduced-motion: no-preference) {
+  .keynote-reveal {
+    opacity: 0;
+    transform: translateY(24px) scale(0.985);
+    filter: blur(6px);
+    animation: keynote-enter 780ms var(--keynote-ease-apple) var(--reveal-delay, 0ms) both;
+  }
+
+  .keynote-mask-line {
+    display: inline-block;
+    overflow: hidden;
+    vertical-align: bottom;
+  }
+
+  .keynote-mask-line > span {
+    display: inline-block;
+    transform: translateY(112%);
+    opacity: 0;
+    animation: keynote-line-up 820ms var(--keynote-ease-apple) var(--reveal-delay, 0ms) both;
+  }
+
+  .keynote-gradient-text {
+    animation: keynote-line-up 820ms var(--keynote-ease-apple) var(--reveal-delay, 0ms) both,
+      keynote-gradient-shimmer 7s linear 820ms infinite;
+  }
+
+  .keynote-satellite {
+    animation: keynote-float 5.6s ease-in-out infinite alternate;
+  }
+
+  .keynote-satellite--trend {
+    animation-delay: -1.8s;
+    animation-duration: 6.4s;
+  }
+
+  .keynote-satellite--reply {
+    animation-delay: -3.1s;
+    animation-duration: 5.9s;
+  }
+
+  .keynote-slide-in {
+    animation: keynote-slide-fade 420ms var(--keynote-ease-apple) both;
+  }
+
+  .keynote-demo-poll--just-voted .keynote-demo-option.is-chosen {
+    animation: keynote-vote-pop 440ms var(--keynote-ease-spring) both;
+  }
+
+  .keynote-demo-poll--just-voted .keynote-demo-bar-fill {
+    transform-origin: left center;
+    animation: keynote-bar-reveal 560ms var(--keynote-ease-apple) both;
+  }
+
+  .keynote-demo-poll--just-voted .keynote-demo-option.is-chosen .keynote-demo-bar-fill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 70%), transparent);
+    animation: keynote-bar-sheen 700ms var(--keynote-ease-apple) 90ms forwards;
+  }
+
+  .auth-page--keynote .ambient-glow__orb {
+    animation: keynote-orb-drift 18s ease-in-out infinite alternate;
+  }
+
+  .auth-page--keynote .ambient-glow__orb--indigo {
+    animation-delay: -6s;
+    animation-duration: 22s;
+  }
+
+  .auth-page--keynote .ambient-glow__orb--deep {
+    animation-delay: -11s;
+    animation-duration: 25s;
+  }
+}
+
+@keyframes keynote-enter {
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes keynote-line-up {
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes keynote-gradient-shimmer {
+  to {
+    background-position: 220% center;
+  }
+}
+
+@keyframes keynote-float {
+  from {
+    margin-top: 0;
+  }
+  to {
+    margin-top: -10px;
+  }
+}
+
+@keyframes keynote-slide-fade {
+  from {
+    opacity: 0;
+    transform: translateX(16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes keynote-vote-pop {
+  0% { transform: scale(0.97); }
+  55% { transform: scale(1.018); }
+  100% { transform: scale(1); }
+}
+
+@keyframes keynote-bar-reveal {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes keynote-bar-sheen {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(120%); }
+}
+
+@keyframes keynote-orb-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(26px, -20px, 0) scale(1.05); }
+  100% { transform: translate3d(-20px, 22px, 0) scale(0.96); }
+}
+
+/* ==========================================================================
+   Responsive Breakpoints
+   ========================================================================== */
+@media (max-width: 1280px) {
+  .keynote-satellite {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .auth-keynote-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+  }
+
+  .auth-panel--keynote {
+    order: 1;
+  }
+
+  .keynote-stage {
+    order: 2;
+    align-items: center;
+    text-align: center;
+  }
+
+  .keynote-hero {
+    max-width: 580px;
+  }
+}
+
+@media (max-width: 640px) {
+  .auth-keynote-shell {
+    padding: 22px 18px 18px;
+    border-radius: 22px;
+  }
+
+  .keynote-stage-3d {
+    padding: 8px 0;
+  }
+
+  .keynote-satellite {
+    display: none;
+  }
+
+  .keynote-phone-chassis {
+    width: 300px;
+    border-radius: 42px;
+  }
+
+  .keynote-phone-screen {
+    border-radius: 33px;
+    height: 512px;
+  }
+}
+
+/* Skip entrance replay when navigating between /, /login, and /register */
+.keynote-stage--settled .keynote-reveal,
+.keynote-stage--settled .keynote-mask-line > span,
+.auth-panel--settled {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  animation: none;
+}
+
+.keynote-stage--settled .keynote-gradient-text {
+  opacity: 1;
+  transform: none;
+  animation: keynote-gradient-shimmer 7s linear infinite;
+}
+
+@media (forced-colors: active) {
+  .keynote-gradient-text {
+    background: none;
+    color: CanvasText;
+  }
+
+  .auth-keynote-shell,
+  .keynote-phone-chassis,
+  .keynote-satellite,
+  .start-loading-card {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}

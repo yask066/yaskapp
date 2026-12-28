@@ -16,15 +16,19 @@ interface PollCardProps {
   onDelete?: (pollId: string) => void;
   onOpenComments?: (poll: Poll) => void;
   isVoting?: boolean;
+  pendingOptionId?: string | null;
   isLiking?: boolean;
+  listItemId?: string;
   className?: string;
   style?: CSSProperties;
   'data-entry-motion'?: 'active' | 'idle';
 }
 
-export const PollCard = memo(forwardRef<HTMLElement, PollCardProps>(function PollCard({ poll, viewerId, onVote, onCancelVote, onLike, onDelete, onOpenComments, isVoting = false, isLiking = false, className, style, 'data-entry-motion': entryMotionState }, ref) {
+export const PollCard = memo(forwardRef<HTMLElement, PollCardProps>(function PollCard({ poll, viewerId, onVote, onCancelVote, onLike, onDelete, onOpenComments, isVoting = false, pendingOptionId = null, isLiking = false, listItemId, className, style, 'data-entry-motion': entryMotionState }, ref) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [justVoted, setJustVoted] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const { reactionsMotion, reduceMotion } = useMotionSettings();
   const reactionsEnabled = reactionsMotion && !reduceMotion;
   const likeAnimation = useRef<Animation | null>(null);
@@ -34,9 +38,29 @@ export const PollCard = memo(forwardRef<HTMLElement, PollCardProps>(function Pol
   const hasVoted = Boolean(poll.viewerVoteOptionId);
   const canCancelVote = hasVoted && poll.allowVoteCancellation && !isClosed && Boolean(onCancelVote);
   const canDeletePoll = viewerId === poll.author.id && Boolean(onDelete);
+  const hasMenuActions = canDeletePoll || canCancelVote;
   const voteHelp = viewerId ? 'Voting is not available for this poll.' : 'Sign in to vote on this poll.';
   const likeHelp = viewerId ? 'Liking is not available for this poll.' : 'Sign in to like this poll.';
   const createdLabel = formatPollDate(poll.createdAt);
+
+  useEffect(() => {
+    if (!menuOpen || !hasMenuActions) return undefined;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        menuTriggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [hasMenuActions, menuOpen]);
   useEffect(() => {
     if (!reactionsEnabled) {
       likeAnimation.current?.cancel();
@@ -76,19 +100,19 @@ export const PollCard = memo(forwardRef<HTMLElement, PollCardProps>(function Pol
   }
 
   return (
-    <article ref={ref} className={`poll-card${reactionsEnabled ? ' poll-card--reactions' : ''}${justVoted ? ' poll-card--just-voted' : ''}${className ? ` ${className}` : ''}`} style={style} data-entry-motion={entryMotionState} data-list-item-id={poll.id} tabIndex={-1} aria-labelledby={`poll-${poll.id}-question`}>
+    <article ref={ref} className={`poll-card${reactionsEnabled ? ' poll-card--reactions' : ''}${justVoted ? ' poll-card--just-voted' : ''}${className ? ` ${className}` : ''}`} style={style} data-entry-motion={entryMotionState} data-list-item-id={listItemId ?? poll.id} tabIndex={-1} aria-labelledby={`poll-${poll.id}-question`}>
       <header className="poll-card-header poll-card__meta">
         <Avatar name={authorName} src={poll.author.avatarUrl} />
         <div className="poll-author-meta">
           <p>{viewerId === poll.author.id ? 'You' : authorName} <span className="poll-author-handle" data-handle={`@${poll.author.username}`} /><time className="poll-card-time" dateTime={poll.createdAt}> · {createdLabel}</time></p>
         </div>
-        <div className="poll-menu">
-          <button className="poll-menu-button" type="button" aria-label="More poll actions" aria-expanded={menuOpen} aria-controls={`poll-${poll.id}-menu`} onClick={() => setMenuOpen((open) => !open)}><MaterialIcon name="more" /></button>
-          {menuOpen && (canDeletePoll || canCancelVote) ? <div className="poll-menu-dropdown" id={`poll-${poll.id}-menu`} role="menu">
+        {hasMenuActions ? <div className="poll-menu" ref={menuRef}>
+          <button ref={menuTriggerRef} className="poll-menu-button" type="button" aria-label="More poll actions" aria-expanded={menuOpen} aria-controls={`poll-${poll.id}-menu`} onClick={() => setMenuOpen((open) => !open)}><MaterialIcon name="more" /></button>
+          {menuOpen ? <div className="poll-menu-dropdown" id={`poll-${poll.id}-menu`} role="menu">
             {canCancelVote ? <button className="poll-cancel-action" type="button" role="menuitem" onClick={() => { setMenuOpen(false); onCancelVote?.(poll.id); }}><MaterialIcon className="poll-action-icon" name="undo" /> Cancel vote</button> : null}
             {canDeletePoll ? <button className="poll-delete-action" type="button" role="menuitem" onClick={() => { setMenuOpen(false); if (window.confirm('Delete this poll?')) onDelete?.(poll.id); }}><MaterialIcon className="poll-action-icon" name="delete_outline" /> Delete poll</button> : null}
           </div> : null}
-        </div>
+        </div> : null}
       </header>
       <h2 className="poll-card__question" id={`poll-${poll.id}-question`}><Link to={`/polls/${poll.id}`}>{poll.question}</Link></h2>
       {poll.imageUrl ? <PollMedia key={poll.imageUrl} src={poll.imageUrl} /> : null}
@@ -100,8 +124,9 @@ export const PollCard = memo(forwardRef<HTMLElement, PollCardProps>(function Pol
             (() => {
               const percentage = poll.votesCount ? Math.min(100, Math.round((option.votesCount / poll.votesCount) * 100)) : 0;
               const canVote = Boolean(onVote) && !hasVoted && !isClosed && !isVoting;
-              const isPendingOption = isVoting && poll.viewerVoteOptionId === option.id;
-              return <button className={`poll-option${poll.viewerVoteOptionId === option.id ? ' is-selected' : ''}${hasVoted ? ' is-results' : ''}${isPendingOption ? ' is-pending' : ''}`} key={option.id} type="button" disabled={!canVote} onClick={() => onVote?.(poll.id, option.id)} aria-label={`${option.text} (${formatVotes(option.votesCount)})`} aria-describedby={onVote ? undefined : `poll-${poll.id}-vote-help`}>
+              const isPendingOption = isVoting && (pendingOptionId ? pendingOptionId === option.id : poll.viewerVoteOptionId === option.id);
+              const describedBy = !onVote ? `poll-${poll.id}-vote-help` : isClosed ? `poll-${poll.id}-closed-help` : undefined;
+              return <button className={`poll-option${poll.viewerVoteOptionId === option.id ? ' is-selected' : ''}${hasVoted ? ' is-results' : ''}${isPendingOption ? ' is-pending' : ''}`} key={option.id} type="button" disabled={!canVote} onClick={() => onVote?.(poll.id, option.id)} aria-label={`${option.text} (${formatVotes(option.votesCount)})`} aria-describedby={describedBy}>
                 <span className="poll-option-label poll-option__content">{option.text}</span>
                 <span className="poll-option-votes"><AnimatedCount value={option.votesCount} enabled={reactionsEnabled} formatValue={(count) => formatVotes(count, true)} /></span>
                 <span className="poll-option-percent"><AnimatedCount value={percentage} enabled={reactionsEnabled} formatValue={(count) => `${count}%`} /></span>
@@ -112,6 +137,7 @@ export const PollCard = memo(forwardRef<HTMLElement, PollCardProps>(function Pol
           ))}
         </fieldset>
         {!onVote ? <p className="poll-card__help" id={`poll-${poll.id}-vote-help`}>{voteHelp}</p> : null}
+        {isClosed ? <p className="poll-card__help" id={`poll-${poll.id}-closed-help`}>This poll is closed.</p> : null}
       </section>
       <footer className="poll-actions poll-card__actions">
         <button className={`poll-action-button${poll.viewerHasLiked ? ' is-liked' : ''}`} type="button" disabled={!onLike || isLiking} onClick={handleLike} aria-label={`Like (${formatFullCount(poll.likesCount)})`} aria-pressed={poll.viewerHasLiked} aria-busy={isLiking || undefined} aria-describedby={onLike ? undefined : `poll-${poll.id}-like-help`}>
@@ -163,8 +189,9 @@ function formatVotes(count: number, compact = false) {
 function formatPollDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  return new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(
-    Math.round((date.getTime() - Date.now()) / 86_400_000),
-    'day',
-  );
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const dateStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const dayDiff = Math.round((dateStart - todayStart) / 86_400_000);
+  return new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(dayDiff, 'day');
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'auth_api_client.dart';
 import 'auth_session.dart';
 import 'country_selector.dart';
+import 'forgot_password_screen.dart';
 import '../account_deletion/account_deletion_screen.dart';
 import '../account_deletion/account_deletion_controller.dart';
 
@@ -119,9 +120,15 @@ class _AuthScreenState extends State<AuthScreen> {
     });
   }
 
-  void _showUnavailable(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
+  void _openForgotPassword() {
+    final loginText = _loginController.text.trim();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ForgotPasswordScreen(
+          authApiClient: _authApiClient,
+          initialEmail: loginText.contains('@') ? loginText : null,
+        ),
+      ),
     );
   }
 
@@ -286,9 +293,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                 Align(
                                   alignment: Alignment.centerRight,
                                   child: TextButton(
-                                    onPressed: () => _showUnavailable(
-                                      'Password recovery is not available yet.',
-                                    ),
+                                    onPressed: _openForgotPassword,
                                     style: TextButton.styleFrom(
                                       foregroundColor: const Color(0xFF566A9D),
                                       padding: const EdgeInsets.symmetric(

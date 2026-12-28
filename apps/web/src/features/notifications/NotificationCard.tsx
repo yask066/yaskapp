@@ -40,7 +40,7 @@ export const NotificationCard = forwardRef<HTMLElement, NotificationCardProps>(f
 
   return (
     <article ref={ref} className={`notification-card${item.readAt ? '' : ' notification-card--unread'}${className ? ` ${className}` : ''}`} style={style} data-entry-motion={entryMotionState} data-list-item-id={item.id} tabIndex={-1} aria-label={item.readAt ? copy : `${copy}, unread`}>
-      {href ? <Link to={href} onClick={() => { void onRead(item.id); }}>{content}</Link> : <div className="notification-card__unavailable">{content}<span className="notification-card__status" role="status">This content is no longer available</span></div>}
+      {href ? <Link to={href} onClick={() => { void onRead(item.id); }}>{content}</Link> : <div className="notification-card__unavailable">{content}<span className="notification-card__status" role="status">This content is no longer available</span>{!item.readAt ? <button className="button button--quiet notification-card__mark-read" type="button" onClick={() => { void onRead(item.id); }}>Mark as read</button> : null}</div>}
     </article>
   );
 });
